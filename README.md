@@ -1,3 +1,17 @@
+# MPC Virtual Controller, with Akai Force support
+
+**Force Virtual Controller 0.1.4** (fully tested on a real Akai Force, MPC OS 3.9.1 with MockbaMod):
+[download the release](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.4),
+how to use it: [README-FORCE.md](README-FORCE.md).
+
+![Force Virtual Controller - full machine view](screenshots/force-full-machine.png)
+
+![Force Virtual Controller - Expander view](screenshots/force-expander.png)
+
+---
+
+The original MPC Virtual Controller by leirrhea (MPC One / One+):
+
 # MPC Virtual Controller
 
 A Windows desktop remote for Akai MPC One / MPC One+ (and other MPC OS 3.x units

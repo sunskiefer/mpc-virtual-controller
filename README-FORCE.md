@@ -10,6 +10,12 @@ and knob displays come back to the panel.
 every button, pad, Q-Link, the data dial, the crossfader, NAVIGATE and the arrows, the lights and the
 screen.
 
+![Full machine view](screenshots/force-full-machine.png)
+
+![Expander view](screenshots/force-expander.png)
+
+**Download:** [Force Virtual Controller 0.1.4](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.4)
+
 Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.
 
 ## What you need
