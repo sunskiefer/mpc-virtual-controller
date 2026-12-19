@@ -4,9 +4,21 @@
 [download the release](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.4),
 how to use it: [README-FORCE.md](README-FORCE.md).
 
+**Full machine view**
+
 ![Force Virtual Controller - full machine view](screenshots/force-full-machine.png)
 
+**Expander view**
+
 ![Force Virtual Controller - Expander view](screenshots/force-expander.png)
+
+**Big screen** (the Force screen on its own, resizable)
+
+![Big screen](screenshots/force-big-screen.png)
+
+**All buttons** (every Force button as a list; right-click to hold)
+
+![All buttons](screenshots/force-all-buttons.png)
 
 ---
 
