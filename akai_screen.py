@@ -13,6 +13,7 @@ import select
 import socket
 import struct
 import threading
+import time
 
 from PIL import Image
 
@@ -20,6 +21,9 @@ PORT = 7447
 MAGIC = 0x52435352
 HELLO, AUTH, AUTH_RESULT, SERVER_INIT, FRAME_UPDATE, FRAME_ACK = 1, 2, 3, 4, 5, 6
 REFRESH, SET_OPTIONS, PING, PONG, BYE, INPUT = 7, 8, 9, 10, 11, 12
+AUDIO_CONTROL, AUDIO_FORMAT, AUDIO = 13, 14, 15
+AUDIO_PCM16, AUDIO_ADPCM, AUDIO_LOSSLESS = 0, 1, 2
+AUDIO_MASK = (1 << AUDIO_PCM16) | (1 << AUDIO_LOSSLESS)
 CODEC_RAW, CODEC_LZ4, CODEC_ZSTD, CODEC_SOLID, CODEC_JPEG = 0, 1, 2, 3, 4
 MAX_PAYLOAD = 64 * 1024 * 1024
 
@@ -52,6 +56,76 @@ def _lz4_decoder():
 
 ZSTD = _zstd_decoder()
 LZ4 = _lz4_decoder()
+
+
+# 1.0.0: the Force's audio over the same connection ("Share Audio"). lossless_decode is from MPC Virtual
+# Controller's rscreen.py by Leirrhea (Diogo Leiria), MIT licence.
+def lossless_decode(data, frames, channels):
+    """The MPC's lossless audio block (Rice-coded residuals of a fixed predictor, per channel) -> interleaved
+    16-bit PCM bytes. Format: Akai MPC SDK, screen-sharing input-and-audio.md."""
+    import array
+    chans = []
+    off = 0
+    for _ in range(channels):
+        header = data[off]
+        length = data[off + 1] | (data[off + 2] << 8)
+        body = data[off + 3:off + 3 + length]
+        off += 3 + length
+        if header & 0x80:
+            if header != 0x80 or length != frames * 2:
+                raise ValueError("bad raw channel")
+            a = array.array("h")
+            a.frombytes(body)
+            if array.array("h", [1]).tobytes() != b"\x01\x00":
+                a.byteswap()
+            chans.append(a)
+            continue
+        order, k = (header >> 4) & 3, header & 15
+        s = [int.from_bytes(body[2 * i:2 * i + 2], "little", signed=True) for i in range(order)]
+        bits = int.from_bytes(body[2 * order:], "little")       # the bit stream, LSB of the first byte first
+        nbits = (len(body) - 2 * order) * 8
+        pos = 0
+        out = s[:]
+        s1 = s[-1] if order >= 1 else 0
+        s2 = s[-2] if order >= 2 else 0
+        s3 = s[-3] if order >= 3 else 0
+        mask_k = (1 << k) - 1
+        for _ in range(frames - order):
+            # unary part: count 1-bits up to a 0-bit (max 24)
+            window = (bits >> pos) & 0x1FFFFFF
+            q = 0
+            while q < 24 and (window >> q) & 1:
+                q += 1
+            if q == 24:
+                pos += 24
+                u = (bits >> pos) & 0x1FFFFF
+                pos += 21
+            else:
+                pos += q + 1
+                u = (q << k) | ((bits >> pos) & mask_k)
+                pos += k
+            r = (u >> 1) ^ -(u & 1)
+            if order == 0:
+                v = r
+            elif order == 1:
+                v = s1 + r
+            elif order == 2:
+                v = 2 * s1 - s2 + r
+            else:
+                v = 3 * s1 - 3 * s2 + s3 + r
+            if not -32768 <= v <= 32767:
+                raise ValueError("lossless sample out of range")
+            out.append(v)
+            s3, s2, s1 = s2, s1, v
+        if pos > nbits:
+            raise ValueError("lossless bit stream overran its length")
+        chans.append(array.array("h", out))
+    if channels == 1:
+        return chans[0].tobytes()
+    inter = array.array("h", bytes(2 * frames * channels))
+    for c, a in enumerate(chans):
+        inter[c::channels] = a
+    return inter.tobytes()
 
 
 class AuthRefused(Exception):
@@ -93,8 +167,12 @@ class RemoteScreen:
     """One connection. run() blocks until the connection ends (raises on errors)."""
     SETTLE_S = 0.35
 
-    def __init__(self, host, password="", port=PORT, on_frame=None, on_init=None):
+    def __init__(self, host, password="", port=PORT, on_frame=None, on_init=None, on_audio=None):
         self.host, self.port, self.password = host, port, password or ""
+        self.on_audio = on_audio            # 1.0.0: called with (rate, channels, pcm16 bytes)
+        self.audio_caps = None              # the server offers audio (Share Audio on)
+        self.audio_format = None            # (rate, channels, codec)
+        self.want_audio = False
         self.on_frame = on_frame            # called with the upright PIL image after each update
         self.on_init = on_init              # called with (width, height, name, input_caps)
         self.sock = None
@@ -171,11 +249,18 @@ class RemoteScreen:
         self.sock.settimeout(20.0)                    # the server pings after 5 s of silence
         settle = False                                # partial updates arrived since the last whole picture
         idle_since = None
+        last_frame = time.monotonic()
         while not self._closing:
             # Seen on a Force (Remote Screen 3.10.1 run on MPC 3.9.1): after partial updates some tiles keep old
             # content. Once the picture has been still for a moment, ask for the whole screen once.
             if settle:
-                ready, _, _ = select.select([self.sock], [], [], self.SETTLE_S)
+                if self.want_audio:
+                    # 1.0.0, only while the sound is on: measured from the last picture update, so the
+                    # steady audio stream does not hold the refresh off.
+                    left = self.SETTLE_S - (time.monotonic() - last_frame)
+                    ready = select.select([self.sock], [], [], max(0.0, left))[0] if left > 0 else []
+                else:
+                    ready, _, _ = select.select([self.sock], [], [], self.SETTLE_S)
                 if not ready:
                     settle = False
                     self._send(REFRESH)
@@ -186,6 +271,7 @@ class RemoteScreen:
                 self._server_init(p)
             elif mtype == FRAME_UPDATE and self.frame is not None:
                 seq = self._frame_update(p)
+                last_frame = time.monotonic()
                 self._send(FRAME_ACK, struct.pack("<I", seq))
                 settle = not idle_since               # the answer to our own refresh does not ask for another
                 idle_since = None
@@ -193,6 +279,10 @@ class RemoteScreen:
                     self.on_frame(self.upright())
             elif mtype == PING:
                 self._send(PONG, p)
+            elif mtype == AUDIO_FORMAT and len(p) >= 6:
+                self.audio_format = struct.unpack_from("<IBB", p)
+            elif mtype == AUDIO:
+                self._audio(p)
             elif mtype == BYE:
                 raise ConnectionError("remote screen: " + p[1:1 + p[0]].decode("utf-8", "replace"))
 
@@ -218,9 +308,40 @@ class RemoteScreen:
         self.bytes_pp = bpp // 8
         self.frame = Image.new("RGB", (w, h))
         self.rotation, self.input_caps = rotation, caps
+        self.audio_caps = p[14 + n] if len(p) > 14 + n else None
+        if self.want_audio and self.audio_caps:
+            self.set_audio(True)
         self.size = (h, w) if rotation in (1, 3) else (w, h)
         if self.on_init:
             self.on_init(self.size[0], self.size[1], name, caps)
+
+    def set_audio(self, on):
+        """Ask the Force for (or stop) its audio. Needs Share Audio on the Force."""
+        self.want_audio = bool(on)
+        if self.audio_caps and self.sock is not None:
+            try:
+                self._send(AUDIO_CONTROL, bytes([1 if on else 0, AUDIO_MASK]))
+            except OSError:
+                pass
+
+    def _audio(self, p):
+        if not self.audio_format or not self.on_audio or len(p) < 10:
+            return
+        _position, frames = struct.unpack_from("<QH", p)
+        rate, ch, codec = self.audio_format
+        if codec == AUDIO_PCM16:
+            pcm = p[10:10 + frames * ch * 2]
+        elif codec == AUDIO_LOSSLESS:
+            try:
+                pcm = lossless_decode(p[10:], frames, ch)
+            except Exception:
+                return                                # a bad block is skipped; the next one decodes on its own
+        else:
+            return
+        try:
+            self.on_audio(rate, ch, pcm)
+        except Exception:
+            pass
 
     def _frame_update(self, p):
         seq, _level, count = struct.unpack_from("<IBH", p)

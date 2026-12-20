@@ -18,7 +18,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --clean ^
   --name "Force Virtual Controller" ^
   --icon "%~dp0force_icon.ico" ^
   --hidden-import force_panel --hidden-import force_layout --hidden-import force_font5x7 ^
-  --hidden-import akai_screen --hidden-import zstandard --hidden-import lz4.block ^
+  --hidden-import akai_screen --hidden-import force_audio --hidden-import recorder --hidden-import zstandard --hidden-import lz4.block ^
   --add-data "%~dp0buttons.conf;." ^
   --add-data "%~dp0buttons_force.conf;." ^
   --add-data "%~dp0force;force" ^

@@ -5,12 +5,15 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 0.1.24.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2).
+**Version 1.0.0.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2). New in 1.0.0: the Force's sound on
+your PC, and **Record** (an MP4 of the window with the sound).
 
 **Status:** 0.1.24 is tested on Force 2 (MPC OS 3.11 Gen2), December 2026: every control, finger touch on
 touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
 real Akai Force (MPC OS 3.9.1 with MockbaMod): every button, pad, Q-Link, the data dial, the crossfader,
 NAVIGATE and the arrows, the lights and the screen. The Force code path is unchanged since 0.1.4.
+**1.0.0 is a pre-release:** Sound and Record are new and not yet tested on the Force; the controls are the
+tested 0.1.24 ones.
 
 **Full machine view**
 
@@ -28,7 +31,7 @@ NAVIGATE and the arrows, the lights and the screen. The Force code path is uncha
 
 ![All buttons](screenshots/force-all-buttons.png)
 
-**Download:** [Force Virtual Controller 0.1.24](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.24)
+**Download:** [Force Virtual Controller 1.0.0](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.0)
 
 Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.
 
@@ -112,6 +115,16 @@ Click **Expander** again to go back. The app remembers the last layout.
 - **Master volume**: an analogue knob on the Force; it is drawn but can't be turned from
   the PC.
 
+## Sound and Record
+
+- **Sound** (toolbar): plays the Force's main output on this PC. Pick the output (Windows default or any
+  sound card / interface) and switch it on or off; the choice is remembered. The sound comes through Akai's
+  Remote Screen, so on the Force turn on **Remote Screen** and its **Share Audio**. The Sound window says
+  `audio: playing`, or what is missing.
+- **Record** (toolbar): saves an MP4 of the whole window (panel, screen, lights) with the Force's sound to
+  `Videos\Force Virtual Controller` on this PC. Click **Stop** to finish. Needs **ffmpeg** on the PC
+  (for example `winget install ffmpeg`).
+
 ## What comes back from the Force
 
 - Button lights (black caps, the legend lights in its own colour; dim when the Force has
@@ -144,7 +157,8 @@ Click **Expander** again to go back. The app remembers the last layout.
 | `force_launcher.py`, `build_force_exe.cmd` | its source and the script that makes it |
 | `START Force Virtual Controller.bat` | starts the add-in on the Force and the panel (without the program) |
 | `force_panel.py`, `force_layout.py`, `force_font5x7.py` | the Force panel |
-| `akai_screen.py` | reads Akai's Remote Screen picture |
+| `akai_screen.py` | reads Akai's Remote Screen picture and sound |
+| `force_audio.py`, `recorder.py` | plays the sound on the PC; Record |
 | `buttons_force.conf` | every Force button, pad and Q-Link with its MIDI number |
 | `force/` | the panel art for both layouts |
 | `force_icon.ico`, `force_icon.png` | the Force icon |
@@ -159,6 +173,12 @@ are delivered to every listener of the panel's *Private* port, exactly as the pa
 NAVIGATE and the arrows need that.
 
 ## Changes
+
+### 1.0.0
+- The Force's sound on the PC through Akai's Remote Screen (Share Audio), with an output picker.
+- Record: an MP4 of the window with the sound (needs ffmpeg).
+- The picture refresh used on Remote Screen keeps working while the sound streams.
+- Sound playback, Record and the window capture come from Leirrhea's MPC Virtual Controller (MIT).
 
 ### 0.1.24
 - Several fingers on the Force screen at once (multitouch through Akai's Remote Screen).
@@ -179,6 +199,8 @@ This Force version is MIT-licensed, like the projects it is built on. Every part
 
 - **MPC Virtual Controller** by Leirrhea (Diogo Leiria), MIT: the app this Force version is built on.
   https://github.com/leirrhea/mpc-virtual-controller
+- Sound playback (Windows output and picker), Record (`recorder.py`), the window capture and the Remote
+  Screen audio decoder are taken from Leirrhea's MPC Virtual Controller (MIT).
 - **mpc-addin-remote** by jacob-sabella, MIT: the add-in that runs on the Force. A modified copy is included in
   `addin-crossfader/` (patch in `surface-cc.patch`); the changes were offered back as
   [PR #13](https://github.com/jacob-sabella/mpc-addin-remote/pull/13).

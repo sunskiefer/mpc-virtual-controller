@@ -16,9 +16,11 @@ import tkinter as tk
 from tkinter import messagebox
 
 import akai_screen
+import force_audio
+import recorder
 import force_layout as FL
 
-FORCE_VERSION = "0.1.24"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "1.0.0"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
@@ -213,7 +215,17 @@ class ForceApp(App):
         self._rs_answer = threading.Event()
         self._rs_frame = None
         self._rs_pending = False
+        # 1.0.0: the Force's sound (Remote Screen "Share Audio") on the PC, and Record (MP4 of the window)
+        cfg = m.load_config()
+        self.screen_audio = force_audio.ScreenAudio()
+        self.sound_player = force_audio.DesktopAudioPlayer(self.screen_audio, cfg.get("force_sound_device", ""))
+        self.recorder = None
+        self._record_btn = None
+        self._top_hwnd = None
         super().__init__(*a, **kw)
+        if cfg.get("force_sound", True):
+            self.sound_player.enable()
+        self.root.after(300, self._find_record_button)
         self.root.title("%s - Force %s" % (m.APP_NAME, FORCE_VERSION))
         try:                                    # the Force's own icon on the window and the taskbar
             self.root.iconbitmap(default=m._res("force_icon.ico"))
@@ -239,6 +251,8 @@ class ForceApp(App):
         # no "Q-Link modes": the Force has no Q-Link mode buttons (its KNOBS button is on the panel)
         return (("Diagnostics", self.open_diagnostics),
                 ("Settings", self.open_settings),
+                ("Record", self.toggle_record),
+                ("Sound", self.open_sound),
                 ("All buttons", self.open_all_buttons),
                 ("Big screen", self.open_big_screen),
                 ("Expander", self.toggle_expander),
@@ -517,10 +531,11 @@ class ForceApp(App):
         failures = 0
         while not self._closing:
             rs = akai_screen.RemoteScreen(self.conn.host, self._rs_password, on_frame=self._rs_on_frame,
-                                          on_init=self._rs_on_init)
+                                          on_init=self._rs_on_init, on_audio=self.screen_audio.feed)
             try:
                 rs.connect()
                 self._rs = rs
+                self.screen_audio.attach(rs)
                 failures = 0
                 rs.run()
             except akai_screen.PasswordNeeded:
@@ -542,11 +557,119 @@ class ForceApp(App):
                     break
                 time.sleep(2.0)
             finally:
+                self.screen_audio.detach(rs)
                 self._rs = None
                 rs.close()
         if not self._closing:
             self.post(lambda: self.set_status("Picture: the add-in's stream (Akai Remote Screen not in use)"))
             super()._screen_loop()
+
+    # ------------------------------------------------------------- 1.0.0: sound and Record
+    def open_sound(self):
+        w = tk.Toplevel(self.root)
+        w.title("Sound - Force")
+        w.configure(bg=m.BG)
+        w.resizable(False, False)
+        f = ("Segoe UI", 11)
+        tk.Label(w, text="The Force's sound on this PC", bg=m.BG, fg="#ffffff",
+                 font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=16, pady=(14, 6))
+        on = tk.BooleanVar(value=self.sound_player.status()["enabled"])
+
+        def toggle():
+            self.sound_player.set_enabled(on.get())
+            cfg = m.load_config()
+            cfg["force_sound"] = bool(on.get())
+            m.save_config(cfg)
+        tk.Checkbutton(w, text="Play the sound", variable=on, command=toggle, bg=m.BG, fg="#e8e8e8",
+                       selectcolor="#333333", activebackground=m.BG, activeforeground="#ffffff",
+                       font=f).pack(anchor="w", padx=16)
+        tk.Label(w, text="Output:", bg=m.BG, fg="#e8e8e8", font=f).pack(anchor="w", padx=16, pady=(10, 2))
+        names = ["Windows default"] + [n for n in force_audio.list_waveout_devices() if n]
+        cur = self.sound_player.status()["device"] or "Windows default"
+        dev = tk.StringVar(value=cur if cur in names else "Windows default")
+
+        def pick(*_):
+            d = "" if dev.get() == "Windows default" else dev.get()
+            self.sound_player.set_device(d)
+            cfg = m.load_config()
+            cfg["force_sound_device"] = d
+            m.save_config(cfg)
+        om = tk.OptionMenu(w, dev, *names, command=pick)
+        om.configure(bg="#272727", fg="#e8e8e8", activebackground="#444444", relief=tk.FLAT, font=f,
+                     highlightthickness=0)
+        om["menu"].configure(font=f)
+        om.pack(anchor="w", padx=16, fill=tk.X)
+        state = tk.Label(w, text="", bg=m.BG, fg="#9be39b", font=f, justify=tk.LEFT, wraplength=440)
+        state.pack(anchor="w", padx=16, pady=(12, 4))
+        tk.Label(w, text="The sound comes through Akai's Remote Screen: on the Force turn on Remote Screen "
+                         "and its Share Audio. Record (toolbar) saves the window with this sound as an MP4 "
+                         "in Videos\\Force Virtual Controller (needs ffmpeg).",
+                 bg=m.BG, fg=m.DIM, font=("Segoe UI", 10), justify=tk.LEFT, wraplength=440).pack(
+                     anchor="w", padx=16, pady=(4, 14))
+
+        def tick():
+            if not w.winfo_exists():
+                return
+            st = self.sound_player.status()
+            text = self.screen_audio.status() if st["enabled"] else "audio: off"
+            if st.get("error"):
+                text += "\n" + str(st["error"])
+            state.configure(text=text, fg="#9be39b" if text == "audio: playing" else "#e8c46a")
+            w.after(500, tick)
+        tick()
+
+    def _find_record_button(self):
+        def walk(wd):
+            for c in wd.winfo_children():
+                if isinstance(c, tk.Button) and c.cget("text") == "Record":
+                    return c
+                r = walk(c)
+                if r is not None:
+                    return r
+            return None
+        self._record_btn = walk(self.root)
+
+    def _grab_window(self):
+        if not self._top_hwnd:
+            import ctypes
+            h = self.root.winfo_id()
+            self._top_hwnd = ctypes.windll.user32.GetParent(h) or h
+        return force_audio.capture_window_client(self._top_hwnd)
+
+    def toggle_record(self):
+        if self.recorder is None:
+            if os.name != "nt":
+                self.set_status("Recording captures the window and needs Windows", error=True)
+                return
+            out = os.path.join(os.path.expanduser("~"), "Videos", "Force Virtual Controller")
+            try:
+                os.makedirs(out, exist_ok=True)
+                rec = recorder.Recorder(self._grab_window, self.screen_audio, name="Force", out_dir=out)
+                rec.start()
+            except Exception as e:
+                self.set_status("Record failed: %s" % e, error=True)
+                return
+            self.recorder = rec
+            if self._record_btn is not None:
+                self._record_btn.configure(text="Stop", bg="#b3261e")
+            self.set_status("Recording to %s" % rec.path)
+        else:
+            rec, self.recorder = self.recorder, None
+            if self._record_btn is not None:
+                self._record_btn.configure(text="Record", bg="#272727")
+            self.set_status("Saving the recording...")
+            rec.finish(lambda path, err: self.post(lambda: self.set_status(
+                ("Saved %s" % path) if err is None else ("Recording failed: %s" % err), error=err is not None)))
+
+    def on_close(self):
+        if self.recorder is not None:                  # finish the file (a non-daemon thread keeps it going)
+            rec, self.recorder = self.recorder, None
+            rec.finish(lambda path, err: None)
+        try:
+            self.sound_player.close()
+        except Exception:
+            pass
+        super().on_close()
 
     def _rs_ask_password(self, why):
         """Ask on the Tk thread; the screen thread waits. False = the user cancelled."""
