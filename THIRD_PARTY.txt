@@ -7,11 +7,18 @@ Bundled in the executable (built with PyInstaller --onefile --windowed):
 - Pillow (HPND License)
 - PyInstaller bootloader (GPLv2 with the PyInstaller exception; this app is
   MIT-licensed, see LICENSE)
+- python-lz4 (BSD-3-Clause) with LZ4 (BSD-2-Clause) and python-zstandard
+  (BSD-3-Clause) with Zstandard (BSD) - screen picture decompression
+- A modified build of mpc-addin-remote by jacob-sabella (MIT), in
+  addin-crossfader/ (patch: surface-cc.patch) - copied to /tmp on the Force
+  while the program runs: https://github.com/jacob-sabella/mpc-addin-remote
+- usbmon_reader (part of this project, MIT) - Force light reader
 
-Not bundled - required on the MPC or used as reference:
-- mpc-addin-remote by jacob-sabella (MIT) - the on-device HTTP control API and
-  screen stream the app connects to through an SSH tunnel:
-  https://github.com/jacob-sabella/mpc-addin-remote
+Not bundled - used as reference:
+- MPC Virtual Controller by Leirrhea (Diogo Leiria) (MIT) - the app this Force
+  version is built on: https://github.com/leirrhea/mpc-virtual-controller
+- MPC TOOLS by PotentialBreakfast (MIT) - add-in loader and network scan approach:
+  https://github.com/PotentialBreakfast/mpc-tools
 - inmusic-software/mpc-sdk controller-mode MIDI maps/docs - source of the
   MPC One+ button notes and LED CC numbers in buttons.conf:
   https://github.com/inmusic-software/mpc-sdk

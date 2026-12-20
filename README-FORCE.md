@@ -5,10 +5,12 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Status: fully tested on a real Akai Force** (MPC OS 3.9.1 with MockbaMod), December 2026, version 0.1.4
-(`Force Virtual Controller.exe`):
-every button, pad, Q-Link, the data dial, the crossfader, NAVIGATE and the arrows, the lights and the
-screen.
+**Version 0.1.24.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2).
+
+**Status:** 0.1.24 is tested on Force 2 (MPC OS 3.11 Gen2), December 2026: every control, finger touch on
+touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
+real Akai Force (MPC OS 3.9.1 with MockbaMod): every button, pad, Q-Link, the data dial, the crossfader,
+NAVIGATE and the arrows, the lights and the screen. The Force code path is unchanged since 0.1.4.
 
 **Full machine view**
 
@@ -26,7 +28,7 @@ screen.
 
 ![All buttons](screenshots/force-all-buttons.png)
 
-**Download:** [Force Virtual Controller 0.1.4](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.4)
+**Download:** [Force Virtual Controller 0.1.24](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.24)
 
 Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.
 
@@ -56,7 +58,7 @@ so you can copy it anywhere.
 
 ### With the start file
 
-1. Double-click **`START-FORCE-CONTROLLER.bat`**.
+1. Double-click **`START Force Virtual Controller.bat`**.
 2. The first time, it asks for your **Force address** (its IP on your network). It is saved
    in `config.json` next to the app and not asked again.
 3. Two windows open:
@@ -120,7 +122,7 @@ Click **Expander** again to go back. The app remembers the last layout.
 ## If something goes wrong
 
 - **"HTTP 404: not found"**: the panel reached an older add-in instead of this one. Start
-  with `START-FORCE-CONTROLLER.bat` (not the Python file directly), and make sure you run
+  with `START Force Virtual Controller.bat` (not the Python file directly), and make sure you run
   the newest copy of the folder.
 - **"can't listen on 127.0.0.1:6720 (Address already in use)"** in the add-in window: an old
   start file was used. Run the start file from the newest folder (it uses 6721).
@@ -140,7 +142,7 @@ Click **Expander** again to go back. The app remembers the last layout.
 |---|---|
 | `Force Virtual Controller.exe` | the program: starts the add-in on the Force and the panel |
 | `force_launcher.py`, `build_force_exe.cmd` | its source and the script that makes it |
-| `START-FORCE-CONTROLLER.bat` | starts the add-in on the Force and the panel (without the program) |
+| `START Force Virtual Controller.bat` | starts the add-in on the Force and the panel (without the program) |
 | `force_panel.py`, `force_layout.py`, `force_font5x7.py` | the Force panel |
 | `akai_screen.py` | reads Akai's Remote Screen picture |
 | `buttons_force.conf` | every Force button, pad and Q-Link with its MIDI number |
@@ -155,3 +157,35 @@ Every control is the MIDI message the Force's own panel sends (Akai's `force.jso
 mpc-sdk, checked against the panel on a real Force). On a Force running MockbaMod, presses
 are delivered to every listener of the panel's *Private* port, exactly as the panel does;
 NAVIGATE and the arrows need that.
+
+## Changes
+
+### 0.1.24
+- Several fingers on the Force screen at once (multitouch through Akai's Remote Screen).
+- Multitouch for every control: each finger keeps its own knob, dial, button, crossfader or pad.
+- A finger acts the moment it lands (Windows normally waits for the lift): pads play at once and hold their
+  note until the finger lifts.
+- Force 2 (MPC OS 3.11 Gen2): screen touches go through Akai's Remote Screen when it accepts touch (the add-in's
+  touch is the fallback); on a machine with no Force panel on USB, lights, pad colours and Q-Link displays are read
+  from a helper that offers `/panel`.
+
+### 0.1.4
+- First release for the Force: full machine and Expander views, Big screen, All buttons, lights, pad colours,
+  Q-Link displays, NAVIGATE and the arrows.
+
+## Credits and licences
+
+This Force version is MIT-licensed, like the projects it is built on. Every part keeps its own author's licence:
+
+- **MPC Virtual Controller** by Leirrhea (Diogo Leiria), MIT: the app this Force version is built on.
+  https://github.com/leirrhea/mpc-virtual-controller
+- **mpc-addin-remote** by jacob-sabella, MIT: the add-in that runs on the Force. A modified copy is included in
+  `addin-crossfader/` (patch in `surface-cc.patch`); the changes were offered back as
+  [PR #13](https://github.com/jacob-sabella/mpc-addin-remote/pull/13).
+- **MPC TOOLS** by PotentialBreakfast, MIT: the add-in loader and network scan approach Leirrhea adapted.
+- **inmusic-software/mpc-sdk**, MIT: controller-mode MIDI maps and screen-sharing docs.
+- **Force version by L'Cronx** (sunskiefer): Force and Force 2 panel, panel art, knob and fader caps and their
+  lighting, the Force button/pad/Q-Link mapping, NAVIGATE and arrows, touch-down and multitouch, the
+  Force Virtual Controller program. MIT.
+
+See `LICENSE` and `THIRD_PARTY.txt`.

@@ -30,6 +30,72 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import tkinter as tk
+
+
+class _TouchEvent:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+
+_TOUCH_HOOKS = []   # keeps the window procedures alive
+
+
+def _windows_touch_direct(app):
+    """0.1.21: Windows turns a finger press into a mouse click only when the finger lifts. Here the panel window takes
+    the finger itself (WM_POINTER messages): finger down = press now, finger moves = drag, finger up = release, so a
+    pad's note starts when the finger lands and lasts until it lifts. Mouse and pen keep going the normal way."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u32 = ctypes.windll.user32
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        u32.CallWindowProcW.restype = LRESULT
+        u32.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        setlp = getattr(u32, "SetWindowLongPtrW", None) or u32.SetWindowLongW
+        setlp.restype = ctypes.c_void_p
+        setlp.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        get_type = getattr(u32, "GetPointerType", None)
+        if get_type is None:
+            return
+        get_type.argtypes = [wintypes.UINT, ctypes.POINTER(wintypes.DWORD)]
+        u32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+        WM_POINTERUPDATE, WM_POINTERDOWN, WM_POINTERUP = 0x0245, 0x0246, 0x0247
+        hwnd = app.canvas.winfo_id()
+        state = {"id": None, "old": None}
+
+        def xy(h, lparam):
+            pt = wintypes.POINT(ctypes.c_short(lparam & 0xFFFF).value, ctypes.c_short((lparam >> 16) & 0xFFFF).value)
+            u32.ScreenToClient(h, ctypes.byref(pt))
+            return _TouchEvent(pt.x, pt.y)
+
+        def proc(h, msg, wparam, lparam):
+            if msg in (WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP):
+                pid = wparam & 0xFFFF
+                t = wintypes.DWORD(0)
+                if get_type(pid, ctypes.byref(t)) and t.value == 2:      # PT_TOUCH
+                    try:
+                        ev = xy(h, lparam)
+                        if msg == WM_POINTERDOWN:
+                            if not app._mt_pad_down(pid, ev):        # pads: every finger plays its own pad
+                                app._mt_control(pid, "down", ev)     # 0.1.23: every other control, each finger its own
+                        elif msg == WM_POINTERUP:
+                            if not app._mt_pad_up(pid):
+                                app._mt_control(pid, "up", ev)
+                        else:
+                            app._mt_control(pid, "move", ev)
+                    except Exception:
+                        pass
+                    return 0
+            return u32.CallWindowProcW(state["old"], h, msg, wparam, lparam)
+
+        cb = WNDPROC(proc)
+        _TOUCH_HOOKS.append(cb)
+        state["old"] = setlp(hwnd, -4, ctypes.cast(cb, ctypes.c_void_p))   # GWLP_WNDPROC
+    except Exception:
+        pass
 from tkinter import messagebox
 
 try:
@@ -1015,6 +1081,7 @@ class App:
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.canvas.bind("<Configure>", self._on_canvas_configure)
         self.canvas.bind("<ButtonPress-1>", self._canvas_press)
+        self.root.after(300, lambda: _windows_touch_direct(self))   # 0.1.21
         self.canvas.bind("<B1-Motion>", self._canvas_drag)
         self.canvas.bind("<ButtonRelease-1>", self._canvas_release)
         self.canvas.bind("<Button-3>", self._canvas_right)
@@ -1977,7 +2044,7 @@ class App:
         elif kind == "pad":
             name = data["name"]
             self._drag = "pad"
-            self.tap_button(name, hold=90)
+            self._pad_down(name)          # 0.1.19: note held while the pad is held
             self._flash_rect(data["rect"])
             self.set_status("Pad %d" % data["num"])
         else:
@@ -2034,6 +2101,8 @@ class App:
         self._drag = None
         if drag == "screen":
             self._touch_up()
+        elif drag == "pad":
+            self._pad_up()
         elif drag == "knob" and self._knob_drag:
             i = self._knob_drag["i"]
             self._knob_drag = None
@@ -2127,6 +2196,126 @@ class App:
         if name == "QLINK-BANK":
             self._set_qlink_bank(self.qlink_bank % 4 + 1)
         self.submit(lambda n=name, h=hold: self.conn.button(n, hold=h),
+                    lambda r, err: None if err is None else self.set_status("%s failed: %s" % (name, err), error=True))
+
+    def _pad_down(self, name):
+        """0.1.19: pad press sends note down; release sends note up (was a fixed 90 ms tap)."""
+        if name not in self.available:
+            self.set_status("%s is not in the MPC profile" % name, error=True)
+            return
+        prev = getattr(self, "_held_pad", None)
+        if prev:
+            self._pad_up()
+        self._held_pad = name
+        self.submit(lambda n=name: self.conn.button(n, action="down"),
+                    lambda r, err: None if err is None else self.set_status("%s failed: %s" % (name, err), error=True))
+
+    def _mt_pad_down(self, pid, event):
+        """0.1.22: a finger landing on a pad plays it at once, each finger its own pad (multitouch)."""
+        bxby = self._canvas_base_xy(event)
+        hit = self._hit_test(*bxby) if bxby else None
+        if not hit or hit[0] != "pad":
+            return False
+        data = hit[1]
+        name = data["name"]
+        if name not in self.available:
+            return True
+        if not hasattr(self, "_mt_pads"):
+            self._mt_pads = {}
+        self._mt_pads[pid] = name
+        self.submit(lambda n=name: self.conn.button(n, action="down"),
+                    lambda r, err: None if err is None else self.set_status("%s failed: %s" % (name, err), error=True))
+        try:
+            self._flash_rect(data["rect"])
+            self.set_status("Pad %d" % data["num"])
+        except Exception:
+            pass
+        return True
+
+    _MT_KEYS = ("_drag", "_knob_drag", "_dial_drag")
+
+    def _mt_control(self, pid, what, event):
+        """0.1.23: multitouch for knobs, dial, buttons, crossfader and the screen: each finger keeps its own drag
+        (the screen itself takes one finger at a time)."""
+        fingers = self.__dict__.setdefault("_mt_fingers", {})
+        if what == "down":
+            bxby = self._canvas_base_xy(event)
+            hit = self._hit_test(*bxby) if bxby else None
+            if not hit:
+                return
+            if hit[0] == "screen" and self._mt_screen(pid, "down", bxby):
+                return
+            if hit[0] == "screen" and any(f.get("_drag") == "screen" for f in fingers.values()):
+                return
+            mine = {k: None for k in self._MT_KEYS}
+        else:
+            if pid in self.__dict__.get("_mt_screen_fingers", {}):
+                self._mt_screen(pid, what, self._canvas_base_xy(event))
+                return
+            mine = fingers.get(pid)
+            if mine is None:
+                return
+        saved = {k: getattr(self, k, None) for k in self._MT_KEYS}
+        for k in self._MT_KEYS:
+            setattr(self, k, mine[k])
+        try:
+            if what == "down":
+                self._canvas_press(event)
+            elif what == "move":
+                self._canvas_drag(event)
+            else:
+                self._canvas_release(event)
+        finally:
+            mine = {k: getattr(self, k, None) for k in self._MT_KEYS}
+            for k in self._MT_KEYS:
+                setattr(self, k, saved[k])
+        if what == "up" or not mine["_drag"]:
+            fingers.pop(pid, None)
+        else:
+            fingers[pid] = mine
+
+    def _mt_screen(self, pid, what, bxby):
+        """0.1.24: several fingers on the Force screen at once (Akai Remote Screen takes a finger number per touch)."""
+        rs = getattr(self, "_rs", None)
+        if rs is None or not bxby:
+            return False
+        sf = self.__dict__.setdefault("_mt_screen_fingers", {})
+        sx, sy, sw, sh = self.screen_rect
+        x = max(0, min(1279, int(round((bxby[0] - sx) / sw * 1280.0))))
+        y = max(0, min(799, int(round((bxby[1] - sy) / sh * 800.0))))
+        if what == "down":
+            used = set(f for f, _ in sf.values())
+            free = [n for n in range(10) if n not in used]
+            if not free:
+                return True
+            if not rs.touch(0, x, y, free[0]):
+                return False
+            sf[pid] = (free[0], (x, y))
+            return True
+        slot = sf.get(pid)
+        if slot is None:
+            return False
+        if what == "move":
+            rs.touch(1, x, y, slot[0])
+            sf[pid] = (slot[0], (x, y))
+        else:
+            sf.pop(pid, None)
+            rs.touch(2, slot[1][0], slot[1][1], slot[0])
+        return True
+
+    def _mt_pad_up(self, pid):
+        name = getattr(self, "_mt_pads", {}).pop(pid, None)
+        if not name:
+            return False
+        self.submit(lambda n=name: self.conn.button(n, action="up"), lambda r, err: None)
+        return True
+
+    def _pad_up(self):
+        name = getattr(self, "_held_pad", None)
+        self._held_pad = None
+        if not name:
+            return
+        self.submit(lambda n=name: self.conn.button(n, action="up"),
                     lambda r, err: None if err is None else self.set_status("%s failed: %s" % (name, err), error=True))
 
     def toggle_latch(self, name, widget=None):

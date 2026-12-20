@@ -18,7 +18,7 @@ from tkinter import messagebox
 import akai_screen
 import force_layout as FL
 
-FORCE_VERSION = "0.1.4"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "0.1.24"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
@@ -39,7 +39,7 @@ MIDI_DIN_CABLE = 2                     # USB-MIDI cable of the Force's MIDI port
 PLATE_RGB = (40, 40, 42)               # faceplate colour of the art (tools/gen_force_panel.py PANEL)
 # Buttons the Force uses held down together with another control (hold ASSIGN A + a track button, hold COPY +
 # a pad ...): a click holds them, a second click lets go, like SHIFT.
-HOLD_BUTTONS = ("SHIFT", "ASSIGN-A", "ASSIGN-B", "SELECT", "EDIT", "COPY", "DELETE")
+HOLD_BUTTONS = ("SHIFT", "ASSIGN-A", "ASSIGN-B", "SELECT", "EDIT", "COPY", "DELETE", "KNOBS")
 XFADER_CC = 0x20                       # crossfader: absolute, 0 = fully A, 127 = fully B
 
 
@@ -124,6 +124,23 @@ def usbmidi_events(data, state):
         elif cin == 0x0B and b1 == 0xB0:
             events.append(("cc", b2, b3))
     return events
+
+
+def midi_events(msg):
+    """One whole MIDI message the MPC sent its panel -> the same events usbmidi_events gives."""
+    if not msg:
+        return []
+    if msg[0] == 0xF0:
+        rgb = decode_rgb(msg)
+        if rgb:
+            return [("rgb", rgb)]
+        ol = decode_oled(msg)
+        if ol:
+            return [("oled", ol[0], ol[1])]
+        return []
+    if len(msg) >= 3 and msg[0] == 0xB0:
+        return [("cc", msg[1], msg[2])]
+    return []
 
 
 def reader_line_data(raw, dev):
@@ -364,11 +381,93 @@ class ForceApp(App):
             super().toggle_latch(name, None)
         self._held_banner()
 
+    # Force 2 (3.11 on the R1): SHIFT + CLIP goes to the clip view there; EDIT held + the track's TRACK SELECT button
+    # opens the plugin view. In the controller, SHIFT + CLIP on Force 2 sends that instead, for the selected track
+    # (the last TRACK SELECT button pressed in the controller, else the one lit on the Force).
+    def _selected_track(self):
+        n = getattr(self, "_last_track", None)
+        if n:
+            return n
+        best = None
+        for i in range(1, 9):
+            v = self.button_leds.get("TRACK-SELECT-%d" % i, 0) if hasattr(self, "button_leds") else 0
+            if v and (best is None or v > best[1]):
+                best = (i, v)
+        return best[0] if best else 1
+
+    def _plugin_screen_force2(self):
+        if "SHIFT" in self.latched:
+            super().toggle_latch("SHIFT", None)
+            self._held_banner()
+        t = "TRACK-SELECT-%d" % self._selected_track()
+        def send():
+            try:
+                self.conn.button("EDIT", action="down")
+                time.sleep(0.15)
+                self.conn.button(t, hold=150)
+                time.sleep(0.15)
+            finally:
+                self.conn.button("EDIT", action="up")
+        self.submit(send, lambda r, err: None if err is None else self.set_status("Plugin view failed: %s" % err, error=True))
+
+    # Q-Links: sent through the same worker as the buttons (which reach the R1), in order: touch down, turns, touch up.
+    def qlink_down(self, idx):
+        self._qlink_active.add(idx)
+        if idx in self._ql_sent_touch:
+            return
+
+        self._ql_sent_touch.add(idx)
+        n = self.TOUCH_NAMES[idx]
+        self.submit(lambda n=n: self.conn.button(n, action="down"),
+                    lambda r, err: None if err is None else self.set_status("Q-Link touch failed: %s" % err, error=True))
+
+    def qlink_turn(self, idx, delta):
+        if not delta:
+            return
+        if idx not in self._ql_sent_touch:
+            self.qlink_down(idx)
+        name, steps = self.KNOB_NAMES[idx], max(-64, min(64, int(delta)))
+        self.submit(lambda n=name, s=steps: self.conn.turn(n, s),
+                    lambda r, err: None if err is None else self.set_status("Q-Link failed: %s" % err, error=True))
+
+    def qlink_up(self, idx):
+        self._qlink_active.discard(idx)
+        if idx not in self._ql_sent_touch:
+            return
+        self._ql_sent_touch.discard(idx)
+        n = self.TOUCH_NAMES[idx]
+        self.submit(lambda n=n: self.conn.button(n, action="up"), lambda r, err: None)
+
+    def _is_force2(self):
+        """Force 2 on the R1: its helper calls itself fvc-r1 (or it passes on the panel through /panel)."""
+        if getattr(self, "_force2", False):
+            return True
+        try:
+            return str((self.info or {}).get("version", "")).startswith("fvc-r1")
+        except Exception:
+            return False
+
     def tap_button(self, name, hold=120):
+        if name == "CLIP" and "SHIFT" in self.latched and self._is_force2():
+            self._plugin_screen_force2()
+            return
+        if name.startswith("TRACK-SELECT-"):
+            try:
+                self._last_track = int(name.rsplit("-", 1)[1])
+            except ValueError:
+                pass
         super().tap_button(name, hold)
         # a held SHIFT / SELECT / EDIT / COPY / DELETE / ASSIGN is let go after the button it was held for
-        if self.latched and not name.startswith(("PAD-", "TRACK-", "QLINK")):
-            self.root.after(350, self.release_all_held)
+        # SHIFT stays held until it is clicked again (or Esc), so SHIFT + CLIP can be pressed twice in a row as on the
+        # hardware; the other held buttons still let go after the button they were held for.
+        if self.latched and not name.startswith(("PAD-", "TRACK-", "QLINK")) and any(n != "SHIFT" for n in self.latched):
+            self.root.after(350, self.release_held_except_shift)
+
+    def release_held_except_shift(self):
+        for n in list(self.latched):
+            if n != "SHIFT":
+                super().toggle_latch(n, None)
+        self._held_banner()
 
     def set_status(self, text, error=False):
         super().set_status(text, error)
@@ -984,11 +1083,79 @@ class ForceApp(App):
             self._save_button_leds()
             self._layout_button_leds()
 
+    def _helper_panel_loop(self):
+        """Lights, pad colours and knob displays from a helper that has /panel (Force 2 on the R1, where there is
+        no panel on USB to listen to). False when the helper has no /panel."""
+        try:
+            text = self.conn.get("/panel?since=0", timeout=8.0)
+        except Exception:
+            return False
+        if not text.startswith("seq "):
+            return False
+        self._force2 = True
+        self.post(lambda: self.set_status("Lights and knob displays: from Force 2 on the R1"))
+        since = 0
+        while not self._closing:
+            try:
+                lines = text.splitlines()
+                if lines and lines[0].startswith("seq "):
+                    since = int(lines[0].split()[1])
+                events = []
+                for ln in lines[1:]:
+                    parts = ln.split()
+                    if len(parts) != 2:
+                        continue
+                    try:
+                        events.extend(midi_events(bytes.fromhex(parts[1])))
+                    except ValueError:
+                        continue
+                if events:
+                    self.post(lambda evs=events: self._handle_usbmon_events(evs))
+            except Exception:
+                pass
+            time.sleep(0.05)
+            try:
+                text = self.conn.get("/panel?since=%d" % since, timeout=5.0)
+            except Exception:
+                text = ""
+                time.sleep(1.0)
+        return True
+
+    # ------------------------------------------------------------- screen touches: Akai Remote Screen first
+    def _touch_down(self, x, y):
+        rs = self._rs
+        if rs is not None and rs.touch(0, x, y):
+            self._screen_touch_down = True
+            self._rs_touch = (rs, x, y)
+            self._screen_last_xy = (x, y)
+            self._screen_last_t = time.monotonic()
+            return
+        self._rs_touch = None
+        super()._touch_down(x, y)
+
+    def _touch_move(self, x, y):
+        t = getattr(self, "_rs_touch", None)
+        if t is None:
+            return super()._touch_move(x, y)
+        if self._screen_touch_down and t[0].touch(1, x, y):
+            self._rs_touch = (t[0], x, y)
+
+    def _touch_up(self):
+        t = getattr(self, "_rs_touch", None)
+        if t is None:
+            return super()._touch_up()
+        self._rs_touch = None
+        if self._screen_touch_down:
+            self._screen_touch_down = False
+            t[0].touch(2, t[1], t[2])
+
     def _led_monitor_loop(self):
         """Mirror the Force's button LEDs, pad/track colours and knob displays (usbmon on the panel's bus)."""
         target = "%s@%s" % (self.conn.user, self.conn.host)
         self._usb = self._find_panel_usb()
         if self._usb is None:
+            if self._helper_panel_loop():       # Force 2 on the R1: the helper passes on what MPC sends its panel
+                return
             self.post(lambda: self.set_status("Force panel USB device not found: lights and knob displays "
                                               "are not mirrored", error=True))
             return
