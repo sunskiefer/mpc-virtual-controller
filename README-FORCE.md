@@ -5,7 +5,7 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 1.0.1 (test build).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
+**Version 1.0.2 (test build).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
 on your PC and **Record** (an MP4 of the window with the sound). New in 1.0.1: works on a stock Force
 with nothing else installed. Where nothing beside MPC can take button presses (a Force without MockbaMod), the app asks
 once to restart MPC and loads its add-in inside MPC until the Force restarts: nothing is installed, and it is gone after
@@ -176,6 +176,11 @@ are delivered to every listener of the panel's *Private* port, exactly as the pa
 NAVIGATE and the arrows need that.
 
 ## Changes
+
+### 1.0.2 (test build)
+- Knob displays on a Force without another add-in installed: the usbmon reader now lives in /tmp/fvc beside the add-in
+  (it was put in /data/mpc-addins/remote, which a stock Force doesn't have), a usbmon device node is made in /tmp/fvc
+  where /dev has none, and display data the fallback reader cut short is skipped instead of drawn scrambled.
 
 ### 1.0.1 (test build)
 - A stock Force (no MockbaMod): the app asks once, restarts MPC with its add-in inside it (a drop-in in /run that keeps

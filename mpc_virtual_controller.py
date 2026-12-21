@@ -147,7 +147,7 @@ SSH_OPTS = [
 ]
 
 APP_NAME = "MPC Virtual Controller"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 BG = "#101010"
 TOOLBAR_BG = "#0b0b0b"
@@ -1655,7 +1655,8 @@ class App:
             proc = subprocess.run(["ssh", *SSH_OPTS, target,
                                    "kill $(cat /tmp/mpc_ctrl_state.pid) 2>/dev/null; "
                                    "rm -f /tmp/mpc_ctrl_state.pid /tmp/mpc_ctrl_state; "
-                                   "cat > %s && chmod +x %s" % (USBMON_REMOTE_PATH, USBMON_REMOTE_PATH)],
+                                   "mkdir -p %s && cat > %s && chmod +x %s"
+                                   % (os.path.dirname(USBMON_REMOTE_PATH), USBMON_REMOTE_PATH, USBMON_REMOTE_PATH)],
                                   input=blob, capture_output=True, timeout=30,
                                   creationflags=_no_window())
             return proc.returncode == 0

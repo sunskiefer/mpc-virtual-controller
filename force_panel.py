@@ -20,7 +20,7 @@ import force_audio
 import recorder
 import force_layout as FL
 
-FORCE_VERSION = "1.0.1"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "1.0.2"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
@@ -164,10 +164,14 @@ def text_line_data(raw, dev):
     if " S Bo:" not in line or "=" not in line:
         return None
     try:
-        addr = line.split(" S Bo:", 1)[1].split()[0].split(":")
+        rest = line.split(" S Bo:", 1)[1].split()
+        addr = rest[0].split(":")
         if int(addr[1]) != dev:
             return None
-        return bytes.fromhex(line.split("=", 1)[1].strip().replace(" ", ""))
+        data = bytes.fromhex(line.split("=", 1)[1].strip().replace(" ", ""))
+        if len(rest) > 2 and rest[2].isdigit() and len(data) < int(rest[2]):
+            return None             # cut short by the text API: a knob picture would come out scrambled
+        return data
     except (ValueError, IndexError):
         return None
 
@@ -1139,14 +1143,21 @@ class ForceApp(App):
             pass
         return None
 
+    @staticmethod
+    def _usbmon_dev(bus):
+        """Shell that sets $D to a usbmon device node for this bus: /dev/usbmonN, or (a stock Force has none) one made
+        in /tmp/fvc from the kernel's usbmon major number. Gone when the Force restarts, like the rest of /tmp/fvc."""
+        return ("D=/dev/usbmon%d; [ -e $D ] || { M=$(sed -n 's/^ *\\([0-9]*\\) usbmon$/\\1/p' /proc/devices); "
+                "mkdir -p /tmp/fvc; D=/tmp/fvc/usbmon%d; [ -e $D ] || mknod $D c $M %d; }; " % (bus, bus, bus))
+
     def _reader_args(self):
         bus, dev = self._usb
-        return "--dev /dev/usbmon%d --devnum %d --skip-cable %d" % (bus, dev, MIDI_DIN_CABLE)
+        return "--dev $D --devnum %d --skip-cable %d" % (dev, MIDI_DIN_CABLE)
 
     def _sync_remote_state(self):
         target = "%s@%s" % (self.conn.user, self.conn.host)
         r = m.USBMON_REMOTE_PATH
-        cmd = ("S=/tmp/mpc_ctrl_state; P=$S.pid; "
+        cmd = (self._usbmon_dev(self._usb[0]) + "S=/tmp/mpc_ctrl_state; P=$S.pid; "
                "if [ ! -f $P ] || ! kill -0 $(cat $P) 2>/dev/null; then "
                "nohup %s %s --daemon $S >/dev/null 2>&1 & echo $! > $P; sleep 0.3; fi; "
                "%s --dump $S 2>/dev/null" % (r, self._reader_args(), r))
@@ -1295,7 +1306,7 @@ class ForceApp(App):
             started = time.monotonic()
             try:
                 if binary:
-                    argv = ["ssh", *SSH_OPTS, target, "%s --dev /dev/usbmon%d" % (m.USBMON_REMOTE_PATH, bus)]
+                    argv = ["ssh", *SSH_OPTS, target, self._usbmon_dev(bus) + "exec %s --dev $D" % m.USBMON_REMOTE_PATH]
                 else:       # usbmon text API: shorter data per transfer, but needs no /dev/usbmonN
                     argv = ["ssh", *SSH_OPTS, target, "cat /sys/kernel/debug/usb/usbmon/%du" % bus]
                 proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

@@ -24,6 +24,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 import mpc_virtual_controller as m
+m.USBMON_REMOTE_PATH = "/tmp/fvc/usbmon_reader"   # beside our add-in, not in another add-in's folder
 
 TITLE = "Force Virtual Controller"
 REMOTE_DIR = "/tmp/fvc"
