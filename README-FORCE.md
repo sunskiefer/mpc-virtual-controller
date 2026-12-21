@@ -6,9 +6,10 @@ the Force as if you had pressed it on the hardware, and the Force's lights, pad 
 and knob displays come back to the panel.
 
 **Version 1.0.1 (test build).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
-on your PC and **Record** (an MP4 of the window with the sound). New in 1.0.1: on a Force where
-[mpc-addin-remote](https://github.com/jacob-sabella/mpc-addin-remote) is installed inside MPC (version 1.5 or later), the
-buttons, pads, Q-Links, data dial and crossfader go through it, so they work on a stock Force without MockbaMod.
+on your PC and **Record** (an MP4 of the window with the sound). New in 1.0.1: works on a stock Force
+with nothing else installed. Where nothing beside MPC can take button presses (a Force without MockbaMod), the app asks
+once to restart MPC and loads its add-in inside MPC until the Force restarts: nothing is installed, and it is gone after
+a restart of the Force.
 
 **Status:** 0.1.24 is tested on Force 2 (MPC OS 3.11 Gen2), December 2026: every control, finger touch on
 touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
@@ -177,9 +178,12 @@ NAVIGATE and the arrows need that.
 ## Changes
 
 ### 1.0.1 (test build)
-- A Force with mpc-addin-remote 1.5+ installed inside MPC: presses go through it (it is the only way in on a Force
-  without MockbaMod). The Force button profile is put beside it while the panel is open and its own buttons.conf is
-  put back when the panel closes. Everywhere else (MockbaMod, Force 2 on the R1) nothing changes.
+- A stock Force (no MockbaMod): the app asks once, restarts MPC with its add-in inside it (a drop-in in /run that keeps
+  every library MPC already loads, gone when the Force restarts) and presses go straight into MPC's own button input.
+  Closing the panel takes the /run entry out without restarting MPC.
+- If mpc-addin-remote 1.5+ is already installed inside MPC, the app uses it instead and needs no restart. The Force
+  button profile is put beside it while the panel is open and its own buttons.conf is put back when the panel closes.
+- MockbaMod and Force 2 on the R1: nothing changes (the add-in runs beside MPC as before).
 - The crossfader uses mpc-addin-remote's /set route where /cc is not there.
 - The start file installs each package on its own from ready-made wheels, so lz4 on Python 3.15 no longer stops the
   others from installing.

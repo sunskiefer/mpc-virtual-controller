@@ -31,8 +31,9 @@ STOP_OLD = ("for p in $(pidof ld-linux-armhf.so.3); do grep -aq standalone /proc
             "sleep 1")
 PREPARE = ("mkdir -p /tmp/fvc; { grep -v port /data/mpc-addins/remote/mpc_remote_addin.conf 2>/dev/null; "
            "echo port=6721; } > /tmp/fvc/mpc_remote_addin.conf")
+STANDALONE = "/data/mpc-addins/remote/standalone"      # from an mpc-addin-remote install; a stock Force has none
 START = ("MPC_REMOTE_ADDIN_CONF=/tmp/fvc/mpc_remote_addin.conf /lib/ld-linux-armhf.so.3 "
-         "/data/mpc-addins/remote/standalone /tmp/fvc/mpc_remote_addin.so")
+         + STANDALONE + " /tmp/fvc/mpc_remote_addin.so")
 SSH = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=6"]
 INSIDE_PORT = 6720                                  # mpc-addin-remote installed inside MPC
 INSIDE_DIR = "/data/mpc-addins/remote"
@@ -40,6 +41,24 @@ HOOKED = "straight into MPC's input"                # its button status once it 
 PROFILE_IN = ("cd %s && if [ -f buttons.conf.fvc-backup ] || [ -f buttons.conf.fvc-none ]; then :; "
               "elif [ -f buttons.conf ]; then cp buttons.conf buttons.conf.fvc-backup; "
               "else : > buttons.conf.fvc-none; fi" % INSIDE_DIR)
+OURS = REMOTE_DIR + "/mpc_remote_addin.so"
+DROPIN = "99-force-virtual-controller.conf"
+OURS_INSIDE = ("P=$(pidof MPC | cut -d' ' -f1); [ -n \"$P\" ] && tr '\\0' '\\n' < /proc/$P/environ | "
+               "grep -q '^LD_PRELOAD=.*%s'" % OURS)
+# Load our add-in inside MPC until the Force restarts: a drop-in in /run (tmpfs) that keeps every library MPC
+# already preloads (docs/ADDINS.md in mpc-vst-plugins: Environment= replaces LD_PRELOAD, it doesn't append).
+INSIDE_ON = (
+    "S=; for s in acvs inmusic-mpc; do systemctl cat $s >/dev/null 2>&1 && S=$s && break; done; "
+    "[ -n \"$S\" ] || { echo 'MPC service not found (acvs / inmusic-mpc)'; exit 3; }; "
+    "P=$(pidof MPC | cut -d' ' -f1); "
+    "B=$([ -n \"$P\" ] && tr '\\0' '\\n' < /proc/$P/environ | sed -n 's/^LD_PRELOAD=//p'); "
+    "B=$(echo \"$B\" | tr ' :' '\\n\\n' | grep -v '^$' | grep -v '/tmp/fvc/' | tr '\\n' ' '); "
+    "D=/run/systemd/system/$S.service.d; mkdir -p $D && "
+    "printf '[Service]\\nEnvironment=\"LD_PRELOAD=%s" + OURS + "\"\\nEnvironment=MPC_REMOTE_ADDIN_CONF=" + REMOTE_DIR +
+    "/mpc_remote_addin.conf\\n' \"$B\" > $D/" + DROPIN + " && systemctl daemon-reload && systemctl restart $S")
+INSIDE_OFF = ("for s in acvs inmusic-mpc; do rm -f /run/systemd/system/$s.service.d/" + DROPIN + "; done; "
+              "systemctl daemon-reload")
+CANT_PRESS = "wasn't found"                          # our add-in's status when nothing beside MPC takes presses
 PROFILE_OUT = ("cd %s && if [ -f buttons.conf.fvc-backup ]; then mv -f buttons.conf.fvc-backup buttons.conf; "
                "elif [ -f buttons.conf.fvc-none ]; then rm -f buttons.conf buttons.conf.fvc-none; fi" % INSIDE_DIR)
 
@@ -88,6 +107,38 @@ def inside_addin_hooked(host, user):
         c.close()
 
 
+def ours_status(host, user, wait=12.0):
+    """Our add-in's button status on 6721 (connect retries for `wait` seconds), or "" if it doesn't answer."""
+    m.REMOTE_PORT = 6721
+    deadline = time.monotonic() + wait
+    while True:
+        c = m.MPCConnection(host, user)
+        try:
+            c.connect()
+            return c.mcp_call("list_buttons", {}, timeout=8.0)
+        except Exception:
+            if time.monotonic() > deadline:
+                return ""
+            time.sleep(3)
+        finally:
+            c.close()
+
+
+def load_ours_inside(target, host, user, say):
+    """Restart MPC with our add-in preloaded (until the Force restarts) and wait until it has hooked MPC's input."""
+    say("Restarting MPC with the controller inside it...")
+    r = subprocess.run(["ssh", *SSH, target, INSIDE_ON], capture_output=True, text=True, timeout=60,
+                       creationflags=m._no_window())
+    if r.returncode != 0:
+        raise RuntimeError((r.stdout + r.stderr).strip() or "could not load the add-in into MPC")
+    say("Waiting for MPC to start again...")
+    st = ours_status(host, user, wait=120.0)
+    if HOOKED in st:
+        return True
+    subprocess.run(["ssh", *SSH, target, INSIDE_OFF], capture_output=True, timeout=30, creationflags=m._no_window())
+    return False
+
+
 def use_inside_addin(target, say):
     say("Using the remote add-in inside MPC...")
     _run(["ssh", *SSH, target, PROFILE_IN], 20)
@@ -101,16 +152,30 @@ def use_inside_addin(target, say):
             pass
 
 
-def start_addin(target, say):
+def copy_addin(target, say):
+    """Our add-in, its settings (port 6721) and the Force profile into /tmp/fvc. The .so goes in under a new name
+    and is renamed over the old one, so an MPC that has the old one loaded keeps running on it."""
+    say("Copying the add-in to the Force (/tmp/fvc)...")
+    _run(["ssh", *SSH, target, PREPARE], 20)
+    _run(["scp", *SSH, _addin_path(), "%s:%s/mpc_remote_addin.so.new" % (target, REMOTE_DIR)], 60)
+    _run(["scp", *SSH, m.FORCE_PROFILE_PATH, "%s:%s/buttons.conf" % (target, REMOTE_DIR)], 30)
+    _run(["ssh", *SSH, target, "mv -f %s/mpc_remote_addin.so.new %s" % (REMOTE_DIR, OURS)], 20)
+
+
+def has_standalone(target):
+    r = subprocess.run(["ssh", *SSH, target, "[ -f %s ]" % STANDALONE], capture_output=True, timeout=20,
+                       creationflags=m._no_window())
+    return r.returncode == 0
+
+
+def start_addin(target, say, copy=True):
     say("Stopping an add-in started earlier...")
     try:
         _run(["ssh", *SSH, target, STOP_OLD], 20)
     except Exception as e:
         raise RuntimeError("Could not reach the Force over SSH.\n\n%s" % e)
-    say("Copying the add-in to the Force (/tmp/fvc)...")
-    _run(["ssh", *SSH, target, PREPARE], 20)
-    _run(["scp", *SSH, _addin_path(), "%s:%s/mpc_remote_addin.so" % (target, REMOTE_DIR)], 60)
-    _run(["scp", *SSH, m.FORCE_PROFILE_PATH, "%s:%s/buttons.conf" % (target, REMOTE_DIR)], 30)
+    if copy:
+        copy_addin(target, say)
     say("Starting the add-in...")
     proc = subprocess.Popen(["ssh", *SSH, "-o", "ServerAliveInterval=5", target, START],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -161,23 +226,71 @@ def main():
     msg.pack()
     result = {}
 
+    def ask(question):
+        """Yes/no on the Tk thread, from the worker."""
+        ev, ans = threading.Event(), {}
+        def show():
+            ans["yes"] = messagebox.askyesno(TITLE, question, parent=root)
+            ev.set()
+        root.after(0, show)
+        ev.wait()
+        return ans.get("yes", False)
+
     def work():
         say = lambda t: root.after(0, msg.config, {"text": t})
         try:
             say("Looking for the remote add-in inside MPC...")
+            # 1. our add-in already inside MPC (loaded earlier since the Force started): use it as it is
+            r = subprocess.run(["ssh", *SSH, target, OURS_INSIDE], capture_output=True, timeout=20,
+                               creationflags=m._no_window())
+            if r.returncode == 0 and HOOKED in ours_status(host, user, wait=6.0):
+                m.REMOTE_PORT = 6721
+                result["mode"] = "ours-inside"
+                return
+            # 2. jacob-sabella's mpc-addin-remote inside MPC with MPC's input hooked: use it
             try:
                 inside = inside_addin_hooked(host, user)
             except Exception:
                 inside = False
             if inside:
                 use_inside_addin(target, say)
-                result["inside"] = True
+                result["mode"] = "jacob-inside"
+                return
+            # 3. beside MPC, as always (MockbaMod, Force 2 on the R1): fine if it can press buttons from there
+            m.REMOTE_PORT = 6721
+            beside_ok = has_standalone(target)
+            if beside_ok:
+                proc = start_addin(target, say)
+                st = ours_status(host, user, wait=12.0)
+                if CANT_PRESS not in st:
+                    result["proc"] = proc
+                    result["mode"] = "beside"
+                    return
+                stop_addin(target, proc)
             else:
-                m.REMOTE_PORT = 6721
-                result["proc"] = start_addin(target, say)
+                copy_addin(target, say)
+            # 4. a stock Force: nothing beside MPC takes presses, so load ours inside MPC until the Force restarts
+            if not ask("To press buttons on this Force, the controller has to run inside MPC.\n\n"
+                       "MPC will restart once now (save your project first). Nothing is installed: "
+                       "it is gone when the Force restarts.\n\nRestart MPC now?"):
+                if not beside_ok:
+                    raise RuntimeError("Without restarting MPC the controller can't run on this Force.")
+                result["proc"] = start_addin(target, say, copy=False)
+                result["mode"] = "beside"
+                return
+            if load_ours_inside(target, host, user, say):
+                result["mode"] = "ours-inside"
+            elif beside_ok:
+                result["proc"] = start_addin(target, say, copy=False)
+                result["mode"] = "beside"
+                result["warn"] = ("MPC didn't load the controller inside it, so buttons may not reach MPC. "
+                                  "Screen, lights and sound still work.")
+            else:
+                raise RuntimeError("MPC didn't load the controller inside it after the restart.")
         except Exception as e:
             result["error"] = e
-        root.after(0, root.quit)
+        finally:
+            root.after(0, root.quit)
 
     threading.Thread(target=work, daemon=True).start()
     root.mainloop()
@@ -191,12 +304,27 @@ def main():
         return 1
 
     proc = result.get("proc")
-    inside = result.get("inside", False)
-    m.REMOTE_PORT = INSIDE_PORT if inside else 6721
+    mode = result.get("mode", "beside")
+    m.REMOTE_PORT = INSIDE_PORT if mode == "jacob-inside" else 6721
+    if result.get("warn"):
+        r3 = tk.Tk()
+        r3.withdraw()
+        messagebox.showwarning(TITLE, result["warn"])
+        r3.destroy()
     try:
         return m.main(["--model", "force", "--host", host, "--user", user]) or 0
     finally:
-        stop_addin(target, proc, inside)
+        if mode == "jacob-inside":
+            stop_addin(target, None, True)
+        elif mode == "ours-inside":
+            # take the /run entry out (MPC keeps the add-in until it restarts); never restart MPC on close
+            try:
+                subprocess.run(["ssh", *SSH, target, INSIDE_OFF], capture_output=True, timeout=20,
+                               creationflags=m._no_window())
+            except Exception:
+                pass
+        else:
+            stop_addin(target, proc)
 
 
 if __name__ == "__main__":
