@@ -147,7 +147,7 @@ SSH_OPTS = [
 ]
 
 APP_NAME = "MPC Virtual Controller"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 BG = "#101010"
 TOOLBAR_BG = "#0b0b0b"
@@ -404,8 +404,14 @@ class MPCConnection:
         return self.get("/dial?" + urllib.parse.urlencode({"delta": delta}))
 
     def cc(self, number, value, channel=1):
-        """Absolute control-surface controller (a fader), on addins that have /cc."""
-        return self.get("/cc?" + urllib.parse.urlencode({"n": int(number), "v": int(value), "ch": int(channel)}))
+        """Absolute control-surface controller (a fader): /cc where the addin has it, else /set by name
+        (mpc-addin-remote 1.5's route; the Force profile names CC 32 CROSSFADER)."""
+        try:
+            return self.get("/cc?" + urllib.parse.urlencode({"n": int(number), "v": int(value), "ch": int(channel)}))
+        except RuntimeError as e:
+            if "404" not in str(e) or int(number) != 32:
+                raise
+            return self.get("/set?" + urllib.parse.urlencode({"name": "CROSSFADER", "value": int(value)}))
 
     def touch_down(self, x, y):
         return self.get("/down?" + urllib.parse.urlencode({"x": int(x), "y": int(y)}))

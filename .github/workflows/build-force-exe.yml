@@ -1,6 +1,8 @@
 name: Build Force Virtual Controller.exe
 on:
   workflow_dispatch:
+  push:
+    branches: [force-test]       # test builds: the exe lands on force-test-exe, not on force-exe
 permissions:
   contents: write
 jobs:
@@ -34,4 +36,5 @@ jobs:
           mkdir out && cp "release/dist/Force Virtual Controller.exe" release/dist/LICENSE release/dist/THIRD_PARTY.txt README-FORCE.md out/
           cd out && git init -q -b force-exe && git add -A
           git -c user.name="sunskiefer" -c user.email="146964659+sunskiefer@users.noreply.github.com" commit -q -m "Force Virtual Controller.exe built from ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" force-exe
+          B=force-exe; [ "${GITHUB_REF_NAME}" = "force-test" ] && B=force-test-exe
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:$B

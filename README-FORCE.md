@@ -5,8 +5,10 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 1.0.0.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2). New in 1.0.0: the Force's sound on
-your PC, and **Record** (an MP4 of the window with the sound).
+**Version 1.0.1 (test build).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
+on your PC and **Record** (an MP4 of the window with the sound). New in 1.0.1: on a Force where
+[mpc-addin-remote](https://github.com/jacob-sabella/mpc-addin-remote) is installed inside MPC (version 1.5 or later), the
+buttons, pads, Q-Links, data dial and crossfader go through it, so they work on a stock Force without MockbaMod.
 
 **Status:** 0.1.24 is tested on Force 2 (MPC OS 3.11 Gen2), December 2026: every control, finger touch on
 touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
@@ -173,6 +175,14 @@ are delivered to every listener of the panel's *Private* port, exactly as the pa
 NAVIGATE and the arrows need that.
 
 ## Changes
+
+### 1.0.1 (test build)
+- A Force with mpc-addin-remote 1.5+ installed inside MPC: presses go through it (it is the only way in on a Force
+  without MockbaMod). The Force button profile is put beside it while the panel is open and its own buttons.conf is
+  put back when the panel closes. Everywhere else (MockbaMod, Force 2 on the R1) nothing changes.
+- The crossfader uses mpc-addin-remote's /set route where /cc is not there.
+- The start file installs each package on its own from ready-made wheels, so lz4 on Python 3.15 no longer stops the
+  others from installing.
 
 ### 1.0.0
 - The Force's sound on the PC through Akai's Remote Screen (Share Audio), with an output picker.

@@ -20,7 +20,7 @@ import force_audio
 import recorder
 import force_layout as FL
 
-FORCE_VERSION = "1.0.0"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "1.0.1"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
