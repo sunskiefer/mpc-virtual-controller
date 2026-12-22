@@ -21,7 +21,7 @@ import force_audio
 import recorder
 import force_layout as FL
 
-FORCE_VERSION = "1.0.3"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "1.0.4"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
@@ -309,6 +309,10 @@ class ForceApp(App):
             self._xfader = 64         # shown position (the hardware fader's own position can't be read)
             self._xfader_item = None
             self._xfader_sent = None
+            self._xfader_off = 0.0
+            self._xfader_used = 0.0
+            self._xfader_want = None
+            self._xfader_cv = threading.Condition()
 
     def _load_art(self):
         """Panel art of the current layout, with the faceplate tinted to the current skin."""
@@ -982,29 +986,86 @@ class ForceApp(App):
         half = self.L.XFADER_CAP_SIZE[0] / 2.0 - 8
         return x + half + (w - 2 * half) * self._xfader / 127.0
 
-    def _xfader_set(self, bx):
+    def _xfader_value(self, bx):
         x, y, w, h = self.L.XFADER_SLOT
         half = self.L.XFADER_CAP_SIZE[0] / 2.0 - 8
-        v = int(round((bx - x - half) / (w - 2 * half) * 127.0))
-        v = max(0, min(127, v))
+        return max(0, min(127, int(round((bx - x - half) / (w - 2 * half) * 127.0))))
+
+    def _xfader_grab(self, bx):
+        """A press on the cap takes hold of it where it is (no jump); a press beside it moves it there."""
+        off = bx - self._xfader_x()
+        self._xfader_off = off if abs(off) <= self.L.XFADER_CAP_SIZE[0] / 2.0 else 0.0
+        self._xfader_set(bx)
+
+    def _xfader_show(self, v):
         self._xfader = v
         if self._xfader_item is not None:
             X, Y = self._px(self._xfader_x(), self.L.XFADER_CAP[1])
             self.canvas.coords(self._xfader_item, X, Y)
+
+    def _xfader_set(self, bx):
+        v = self._xfader_value(bx - self._xfader_off)
+        self._xfader_used = time.monotonic()
+        self._xfader_show(v)
         if v == self._xfader_sent:
             return
         self._xfader_sent = v
         self.set_status("Crossfader: %d  (0 = A, 127 = B)" % v)
+        with self._xfader_cv:           # only the newest position waits to be sent, so the fader never falls behind
+            self._xfader_want = v
+            self._xfader_cv.notify()
 
-        def done(r, err):
-            if err is None:
-                return
-            if "404" in str(err) or "Not Found" in str(err):
-                self.set_status("Crossfader needs an mpc-addin-remote with the /cc route (absolute controller); "
-                                "this addin doesn't have it.", error=True)
-            else:
-                self.set_status("Crossfader failed: %s" % err, error=True)
-        self.submit(lambda v=v: self.conn.cc(XFADER_CC, v), done)
+    def _xfader_failed(self, err):
+        self._xfader_sent = None
+        if "404" in str(err) or "Not Found" in str(err):
+            self.set_status("Crossfader needs an mpc-addin-remote with the /cc route (absolute controller); "
+                            "this addin doesn't have it.", error=True)
+        else:
+            self.set_status("Crossfader failed: %s" % err, error=True)
+
+    def _xfader_sender(self):
+        """Its own thread: a fader move doesn't hold up buttons and pads, and the last position is always sent."""
+        while not self._closing:
+            with self._xfader_cv:
+                while self._xfader_want is None and not self._closing:
+                    self._xfader_cv.wait(1.0)
+                v, self._xfader_want = self._xfader_want, None
+            if v is None:
+                continue
+            try:
+                self.conn.cc(XFADER_CC, v)
+            except Exception as e:
+                self.post(lambda e=e: self._xfader_failed(e))
+
+    def _xfader_hw(self, v):
+        """The Force's own fader moved. While it is being dragged here, the drag wins."""
+        if time.monotonic() - self._xfader_used < 0.4:
+            return
+        self._xfader_sent = v
+        if v != self._xfader:
+            self._xfader_show(v)
+
+    def _panel_input_loop(self):
+        """Follow the Force's own crossfader: what its panel sends MPC, from the add-in inside MPC (/input). An add-in
+        without that route (beside MPC, or Force 2's helper): nothing to follow."""
+        since, seen = 0, 0.0
+        while not self._closing:
+            try:
+                d = json.loads(self.conn.get("/input?since=%d" % since, timeout=5.0))
+                pos = int(d["pos"])
+                if pos < since:                 # MPC restarted: its count starts again
+                    since = 0
+                    continue
+                since = pos
+                v = [e[2] for e in d["events"] if e[0] == 0xB0 and e[1] == XFADER_CC]
+                if v:
+                    seen = time.monotonic()
+                    self.post(lambda v=v[-1]: self._xfader_hw(v))
+            except Exception as e:
+                if "404" in str(e):
+                    return
+                time.sleep(2.0)
+            time.sleep(0.04 if time.monotonic() - seen < 2.0 else 0.15)
 
     def _oled_image(self, i):
         buf = self.oled[i]
@@ -1139,7 +1200,7 @@ class ForceApp(App):
             return
         if hit and hit[0] == "xfader":
             self._drag = "xfader"
-            self._xfader_set(bxby[0])
+            self._xfader_grab(bxby[0])
             return
         super()._canvas_press(event)
         if hit and hit[0] == "pad":
@@ -1339,6 +1400,8 @@ class ForceApp(App):
     def _led_monitor_loop(self):
         """Mirror the Force's button LEDs, pad/track colours and knob displays (usbmon on the panel's bus)."""
         target = "%s@%s" % (self.conn.user, self.conn.host)
+        threading.Thread(target=self._xfader_sender, daemon=True).start()
+        threading.Thread(target=self._panel_input_loop, daemon=True).start()
         self._addin_snapshot()
         self._usb = self._find_panel_usb()
         if self._usb is None:

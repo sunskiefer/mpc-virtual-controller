@@ -5,7 +5,7 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 1.0.3.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound on your PC and
+**Version 1.0.4 (pre-release).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound on your PC and
 **Record** (an MP4 of the window with the sound). On a stock Force it is set up once: the app installs its add-in on
 the Force and MPC restarts one time. After that it opens without questions.
 
@@ -33,7 +33,7 @@ confirmed Sound.
 
 ![All buttons](screenshots/force-all-buttons.png)
 
-**Download:** [Force Virtual Controller 1.0.2](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.2)
+**Download:** [Force Virtual Controller 1.0.4](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.4)
 
 Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.
 
@@ -130,7 +130,8 @@ Click **Expander** again to go back. The app remembers the last layout.
 - **Q-Links**: drag up / down on a knob, or use the mouse wheel over it. The knob is
   touched while it turns, as on the hardware.
 - **Data dial**: drag up / down, or the mouse wheel over it. **- / +** are buttons.
-- **Crossfader**: drag the cap.
+- **Crossfader**: drag the cap. On a stock Force it also follows the Force's own fader. The app can't move the real
+  fader, so touching that one makes the sound jump to where it is.
 - **Screen**: click and drag on it to touch the Force's screen.
 - **Master volume**: an analogue knob on the Force; it is drawn but can't be turned from
   the PC.
@@ -196,7 +197,12 @@ NAVIGATE and the arrows need that.
 
 ## Changes
 
-### 1.0.3
+### 1.0.4
+- The crossfader follows the Force's own fader (with the add-in inside MPC; not yet with MockbaMod or on Force 2).
+- The crossfader no longer jumps when it is grabbed, and no longer falls behind: only its newest position is sent, apart
+  from the buttons and pads.
+
+### 1.0.3 (test build, not released)
 - A stock Force is set up once: the add-in is installed on the Force and starts with it, so MPC is not restarted every
   time. Settings has a button that removes it.
 - Fixed: the app asked to restart MPC again when it was reopened. It checked before MPC had opened its buttons.

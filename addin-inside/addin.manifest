@@ -1,7 +1,7 @@
 # The Force Virtual Controller's add-in, for the shared installer of open-mpc/mpc-vst-plugins (docs/ADDINS.md).
 ADDIN_ID=force-virtual-controller
 ADDIN_NAME="Force Virtual Controller"
-ADDIN_VERSION=1.0.3
+ADDIN_VERSION=1.0.4
 ADDIN_SO=mpc_remote_addin.so
 ADDIN_CONF=mpc_remote_addin.conf
 ADDIN_FILES="buttons.conf"
