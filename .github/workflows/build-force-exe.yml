@@ -42,7 +42,7 @@ jobs:
           U=https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
           curl -fsSL --retry 4 -o ff.zip "$U"; curl -fsSL --retry 4 -o ff.sha "$U.sha256"
           [ "$(sha256sum ff.zip | cut -d' ' -f1)" = "$(tr -d '\r\n ' < ff.sha)" ]
-          mkdir ff && unzip -q ff.zip -d ff
+          7z x -y -off ff.zip > /dev/null
           D="$(ls -d ff/*/)"; "$D/bin/ffmpeg.exe" -hide_banner -version | head -1
           "$D/bin/ffmpeg.exe" -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine -t 1 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac t.mp4 && ls -l t.mp4
           mkdir ffmpeg && cp "$D/bin/ffmpeg.exe" "$D/LICENSE" "$D/README.txt" ffmpeg/
