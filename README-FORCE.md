@@ -5,7 +5,7 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 1.0.4 (pre-release).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound on your PC and
+**Version 1.0.4.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound on your PC and
 **Record** (an MP4 of the window with the sound). On a stock Force it is set up once: the app installs its add-in on
 the Force and MPC restarts one time. After that it opens without questions.
 
@@ -13,9 +13,9 @@ the Force and MPC restarts one time. After that it opens without questions.
 touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
 real Akai Force (MPC OS 3.9.1 with MockbaMod): every button, pad, Q-Link, the data dial, the crossfader,
 NAVIGATE and the arrows, the lights and the screen. The Force code path is unchanged since 0.1.4.
-**On a stock Force** (no MockbaMod, no other add-in), December 2026: a tester confirmed the buttons work from the
-panel. The same tester
-confirmed Sound.
+**1.0.4 is fully tested on a stock Akai Force** (MPC OS 3.11, no MockbaMod, no other add-in) by Jeremy Bludau,
+December 2026: the one-time setup, no restart after reopening or switching the Force off and on, the buttons, the knob
+displays, the crossfader both ways, Sound and Record.
 
 **Full machine view**
 
@@ -259,6 +259,7 @@ This Force version is MIT-licensed, like the projects it is built on. Every part
   [PR #13](https://github.com/jacob-sabella/mpc-addin-remote/pull/13).
 - **MPC TOOLS** by PotentialBreakfast, MIT: the add-in loader and network scan approach Leirrhea adapted.
 - **inmusic-software/mpc-sdk**, MIT: controller-mode MIDI maps and screen-sharing docs.
+- **Thanks to Jeremy Bludau** for testing it on a stock Force (MPC OS 3.11), version after version, until everything worked.
 - **Force version by L'Cronx** (sunskiefer): Force and Force 2 panel, panel art, knob and fader caps and their
   lighting, the Force button/pad/Q-Link mapping, NAVIGATE and arrows, touch-down and multitouch, the
   Force Virtual Controller program. MIT.

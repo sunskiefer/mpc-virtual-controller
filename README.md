@@ -1,12 +1,13 @@
 # MPC Virtual Controller, with Akai Force support
 
-**Force Virtual Controller 1.0.4** (pre-release): [download](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.4),
+**Force Virtual Controller 1.0.4**, fully tested on a stock Akai Force (MPC OS 3.11): [download](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.4),
 how to use it: [README-FORCE.md](README-FORCE.md).
 
 - Every control on the Force's top panel, with lights, blinking pads, Q-Link displays and the live touch screen.
 - Plays the Force's sound on your PC, and Record saves an MP4 with the sound (ffmpeg comes with the download).
 - **Works on its own:** jacob-sabella's MPC Remote is not needed on the Force. If you already have it (1.5 or newer),
   you can keep it and both run side by side.
+- Thanks to **Jeremy Bludau** for testing it on his Force.
 - On a stock Force it is set up once: it asks first, installs its add-in on the Force and MPC restarts one time (save
   your project first). After that it just opens. Settings has a button that removes it.
 
