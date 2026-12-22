@@ -1,20 +1,29 @@
-**Force Virtual Controller 1.0.0** (pre-release): the Akai Force version of [MPC Virtual Controller](https://github.com/leirrhea/mpc-virtual-controller) by Leirrhea. It puts the Force's whole top panel on your Windows PC, with the Force's own screen live in the middle. Now with the Force's sound on your PC and Record.
+**Force Virtual Controller 1.0.2**: the Akai Force version of [MPC Virtual Controller](https://github.com/leirrhea/mpc-virtual-controller) by Leirrhea. It puts the Force's whole top panel on your Windows PC, with the Force's own screen live in the middle, the Force's sound on your PC, and Record.
 
-**Pre-release:** Sound and Record are new in 1.0.0 and not yet tested on the Force. The controls are the ones from 0.1.24, which is tested on Force 2 (MPC OS 3.11 Gen2); 0.1.4 was fully tested on a real Akai Force (MPC OS 3.9.1 with MockbaMod).
+### New since 1.0.0
+- **Works on a stock Force with nothing else installed** (no MockbaMod, no other add-in). This fixes the "HTTP 409" error on button presses. The first time after the Force starts, the app asks to restart MPC once: **save your project first**. Nothing is installed, and it is gone when the Force restarts.
+- **Q-Link displays** no longer come out scrambled on a Force without another add-in.
+- **jacob-sabella's MPC Remote is no longer needed on the Force.** This app brings and loads its own add-in. If you have MPC Remote 1.5 or newer installed you can keep it: both run side by side, the app sends its presses through it, and no MPC restart is needed.
+- Force with MockbaMod and Force 2: these work as before.
 
-### New in 1.0.0
-- **Sound**: plays the Force's main output on your PC. Pick the output (Windows default or any sound card / interface); the choice is remembered. The sound comes through Akai's Remote Screen, so on the Force turn on **Remote Screen** and its **Share Audio**.
-- **Record**: saves an MP4 of the whole window (panel, screen, lights) with the Force's sound to `Videos\Force Virtual Controller`. Needs **ffmpeg** on the PC (for example `winget install ffmpeg`).
+### Sound and Record (new in 1.0.0)
+- **Sound**: plays the Force's main output on your PC. On the Force, turn on **Remote Screen** and its **Share Audio**.
+- **Record**: saves an MP4 of the whole window with the Force's sound to `Videos\Force Virtual Controller`. Needs **ffmpeg** on the PC (for example `winget install ffmpeg`).
+
+### Tested
+- Stock Force: a tester confirmed the buttons work.
+- Controls: Force 2 (MPC OS 3.11 Gen2) with 0.1.24, and Akai Force (MPC OS 3.9.1 with MockbaMod) with 0.1.4.
+- Sound and Record have not been fully tested on the Force yet.
 
 ### Download
-- **Force-Virtual-Controller-1.0.0-windows.zip**: the program with its README, licence and credits. Unzip it and double-click `Force Virtual Controller.exe`.
-- **Force-Virtual-Controller-1.0.0.exe**: the program on its own.
+- **Force-Virtual-Controller-1.0.2-win64.zip**: the program with its README, licence and credits. Unzip it and double-click `Force Virtual Controller.exe`.
+- **Force-Virtual-Controller-1.0.2.exe**: the program on its own.
 
 ### What it does
 - Every control: all buttons, 64 pads, 8 Q-Links, the data dial and the crossfader, with multitouch; pads play on touch-down and hold until the finger lifts.
 - Button lights, pad and track colours and the 8 Q-Link displays all come from the Force.
 - Views: Full machine, Expander, Big screen and All buttons.
-- Copies the remote add-in to `/tmp` on the Force, starts it beside MPC on its own port (6721), and opens the panel. When you close the panel, it stops the add-in again. Nothing installed on the Force is changed.
+- Copies the remote add-in to `/tmp` on the Force, starts it beside MPC on its own port (6721), or inside MPC on a stock Force, and opens the panel. Nothing is installed on the Force.
 - The first time it runs, it asks for the Force's address and saves it in `config.json` next to the program.
 
 ### Needs

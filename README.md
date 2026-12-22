@@ -1,8 +1,13 @@
 # MPC Virtual Controller, with Akai Force support
 
-**Force Virtual Controller 0.1.4** (fully tested on a real Akai Force, MPC OS 3.9.1 with MockbaMod):
-[download the release](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v0.1.4),
+**Force Virtual Controller 1.0.2**: [download the release](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.2),
 how to use it: [README-FORCE.md](README-FORCE.md).
+
+- Every control on the Force's top panel, with lights, blinking pads, Q-Link displays and the live touch screen.
+- Plays the Force's sound on your PC, and Record saves an MP4 with the sound.
+- **Works on its own:** jacob-sabella's MPC Remote is no longer needed on the Force. The app brings and loads its own
+  add-in. If you already have MPC Remote (1.5 or newer), you can keep it and both run side by side.
+- On a stock Force it asks once to restart MPC (save your project first). Nothing is installed on the Force.
 
 **Full machine view**
 
@@ -22,7 +27,7 @@ how to use it: [README-FORCE.md](README-FORCE.md).
 
 ---
 
-The original MPC Virtual Controller by leirrhea (MPC One / One+):
+The original MPC Virtual Controller by leirrhea (MPC One / One+). What it needs, below, is for the MPC version:
 
 # MPC Virtual Controller
 
@@ -96,23 +101,23 @@ on the command line too).
 - Mirrored from the Force: button LEDs (black caps, the legend lights), pad colours,
   track select / assign colours and the 8 knob displays (usbmon on the Force's own
   panel bus, found by its USB ID 09e8:0040).
-- First start: the app offers to copy `buttons_force.conf` to the Force as the
-  add-in's `buttons.conf` (the add-in only knows about 20 Force buttons by itself).
-  Diagnostics > Upload buttons profile does the same later.
+- The Force button profile (`buttons_force.conf`) is sent with the add-in each time
+  `Force Virtual Controller.exe` starts. Nothing to set up.
 - Picture: taken from Akai's own Remote Screen (port 7447, protocol from the mpc-sdk
   screen-sharing docs) when the Force has it; only what changed is sent, so it is much
   quicker than the add-in's PNG stream. It asks for the Remote Screen password. Without
   Remote Screen (or with `"force_screen": "addin"` in config.json) it uses the add-in's
   picture. Touch always goes through the add-in.
-- Crossfader: needs an mpc-addin-remote with the `/cc` route (absolute controller,
-  CC 0x20). Without it the app says so and everything else works.
+- Crossfader: works through the add-in the app brings (absolute controller, CC 0x20).
 - Master volume is an analogue knob on the Force: it is drawn but cannot be turned
   remotely.
 - Control numbers come from Akai's mpc-sdk `force.json` (model ID 0x40). The panel
   art in `force/` is rendered by `tools/gen_force_panel.py` (needs numpy and scipy;
   the app itself only needs Pillow).
 
-## Requirements
+## Requirements (MPC version)
+
+For the Force, see "What you need" in [README-FORCE.md](README-FORCE.md).
 
 - Windows 10/11 x64 (with built-in OpenSSH `ssh.exe` / `scp.exe` in PATH).
 - An MPC running MPC OS 3.x with SSH access (root; passwordless key auth

@@ -5,7 +5,7 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 1.0.2 (test build).** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
+**Version 1.0.2.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
 on your PC and **Record** (an MP4 of the window with the sound). New in 1.0.1: works on a stock Force
 with nothing else installed. Where nothing beside MPC can take button presses (a Force without MockbaMod), the app asks
 once to restart MPC and loads its add-in inside MPC until the Force restarts: nothing is installed, and it is gone after
@@ -15,8 +15,8 @@ a restart of the Force.
 touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
 real Akai Force (MPC OS 3.9.1 with MockbaMod): every button, pad, Q-Link, the data dial, the crossfader,
 NAVIGATE and the arrows, the lights and the screen. The Force code path is unchanged since 0.1.4.
-**1.0.0 is a pre-release:** Sound and Record are new and not yet tested on the Force; the controls are the
-tested 0.1.24 ones.
+**On a stock Force** (no MockbaMod, no other add-in), December 2026: a tester confirmed the buttons work from the
+panel. Sound and Record (new in 1.0.0) have not been fully tested on the Force yet.
 
 **Full machine view**
 
@@ -34,14 +34,26 @@ tested 0.1.24 ones.
 
 ![All buttons](screenshots/force-all-buttons.png)
 
-**Download:** [Force Virtual Controller 1.0.0](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.0)
+**Download:** [Force Virtual Controller 1.0.2](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.2)
 
 Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.
+
+## Do I need jacob-sabella's MPC Remote on the Force?
+
+**No.** From 1.0.2 this app works on its own. It brings its own add-in and loads it by itself, so MPC Remote
+(mpc-addin-remote) does not have to be installed on the Force.
+
+- **Not installed:** nothing to do. On a stock Force the app asks once to restart MPC, then the buttons work.
+- **Already installed (1.5 or newer):** you can keep it. Both run side by side; the app sends its button presses
+  through it, so MPC doesn't need a restart.
+- **Removing it** no longer breaks this app. Up to 1.0.0 the app could rely on files from its folder on the Force.
+
+The add-in inside this app is our modified copy of jacob-sabella's open-source code (MIT), credited below.
 
 ## What you need
 
 - An Akai Force on your network with SSH access as `root` using a key (no password
-  prompts). Tested on MPC OS 3.9.1 with MockbaMod.
+  prompts). MockbaMod is not needed.
 - Windows 10/11 with its built-in `ssh` / `scp` and Python 3.11+ (with Tkinter).
 - The Python packages in `requirements.txt` (Pillow, zstandard, lz4). The start file
   installs zstandard and lz4 by itself if they are missing; without them the Force sends
@@ -85,8 +97,11 @@ Nothing is installed and nothing on the Force is changed:
   when the Force restarts;
 - it runs that add-in beside MPC on its own port (**6721**), so it never clashes with an
   add-in already installed on the Force (which usually sits on 6720);
-- the panel copies its small light reader (`usbmon_reader`) to
-  `/data/mpc-addins/remote/` the first time.
+- the panel copies its small light reader (`usbmon_reader`) to `/tmp/fvc` too.
+
+**On a stock Force** nothing beside MPC can take button presses, so the program (not the start file)
+asks once to restart MPC and loads the add-in inside it. **Save your project first.** This lasts until the
+Force restarts; nothing is installed.
 
 The app only talks to your Force (over SSH) and to your own PC (127.0.0.1). It sends
 nothing anywhere else.
@@ -177,12 +192,12 @@ NAVIGATE and the arrows need that.
 
 ## Changes
 
-### 1.0.2 (test build)
+### 1.0.2
 - Knob displays on a Force without another add-in installed: the usbmon reader now lives in /tmp/fvc beside the add-in
   (it was put in /data/mpc-addins/remote, which a stock Force doesn't have), a usbmon device node is made in /tmp/fvc
   where /dev has none, and display data the fallback reader cut short is skipped instead of drawn scrambled.
 
-### 1.0.1 (test build)
+### 1.0.1 (test build, not released)
 - A stock Force (no MockbaMod): the app asks once, restarts MPC with its add-in inside it (a drop-in in /run that keeps
   every library MPC already loads, gone when the Force restarts) and presses go straight into MPC's own button input.
   Closing the panel takes the /run entry out without restarting MPC.
