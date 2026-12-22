@@ -1,0 +1,21 @@
+diff --git a/src/buttons.c b/src/buttons.c
+index 494c56c..22ad07e 100644
+--- a/src/buttons.c
++++ b/src/buttons.c
+@@ -337,10 +337,13 @@ int buttons_turn(const char *name, int steps, char *err, size_t en)
+     if (!steps || steps > 64 || steps < -64) { snprintf(err, en, "steps is 1 to 64 clockwise, or -1 to -64 counter-clockwise."); return -1; }
+     if (resolve(name, &b, &c, &p, err, en)) return -1;
+     if (!b.cc) { snprintf(err, en, "%s is a button, not a knob: use press_button.", b.name); return -1; }
+-    uint8_t m[3] = { (uint8_t)(0xB0 | (b.channel - 1)), (uint8_t)b.note, (uint8_t)(steps > 0 ? 1 : 127) };
+-    for (int i = 0, n = steps > 0 ? steps : -steps; i < n; i++) {
++    // One relative controller carries the whole turn, as a fast hand turn does (1..63 clockwise, 127..65
++    // counter-clockwise); one click at a time with a pause made fast turns lag behind. (Force Virtual Controller)
++    for (int left = steps; left; ) {
++        int k = left > 63 ? 63 : left < -63 ? -63 : left;
++        uint8_t m[3] = { (uint8_t)(0xB0 | (b.channel - 1)), (uint8_t)b.note, (uint8_t)(k > 0 ? k : 128 + k) };
+         if (send_btn(c, p, m)) { snprintf(err, en, "Sending to MPC failed: %s.", c < 0 ? "its button input is busy or closed" : midi_error()); return -1; }
+-        sleep_ms(8);   // the hardware's own clicks are spaced like this; the input queue holds 64
++        left -= k;
+     }
+     return 0;
+ }

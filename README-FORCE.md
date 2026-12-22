@@ -5,18 +5,17 @@ Windows PC, with the Force's own screen live in the middle. Everything you click
 the Force as if you had pressed it on the hardware, and the Force's lights, pad colours
 and knob displays come back to the panel.
 
-**Version 1.0.2.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound
-on your PC and **Record** (an MP4 of the window with the sound). New in 1.0.1: works on a stock Force
-with nothing else installed. Where nothing beside MPC can take button presses (a Force without MockbaMod), the app asks
-once to restart MPC and loads its add-in inside MPC until the Force restarts: nothing is installed, and it is gone after
-a restart of the Force.
+**Version 1.0.3.** Works on the Akai Force and on Force 2 (MPC OS 3.11 Gen2), with the Force's sound on your PC and
+**Record** (an MP4 of the window with the sound). On a stock Force it is set up once: the app installs its add-in on
+the Force and MPC restarts one time. After that it opens without questions.
 
 **Status:** 0.1.24 is tested on Force 2 (MPC OS 3.11 Gen2), December 2026: every control, finger touch on
 touch-down (pads hold their note until the finger lifts) and multitouch. Version 0.1.4 was fully tested on a
 real Akai Force (MPC OS 3.9.1 with MockbaMod): every button, pad, Q-Link, the data dial, the crossfader,
 NAVIGATE and the arrows, the lights and the screen. The Force code path is unchanged since 0.1.4.
 **On a stock Force** (no MockbaMod, no other add-in), December 2026: a tester confirmed the buttons work from the
-panel. Sound and Record (new in 1.0.0) have not been fully tested on the Force yet.
+panel. The same tester
+confirmed Sound.
 
 **Full machine view**
 
@@ -43,7 +42,7 @@ Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.
 **No.** From 1.0.2 this app works on its own. It brings its own add-in and loads it by itself, so MPC Remote
 (mpc-addin-remote) does not have to be installed on the Force.
 
-- **Not installed:** nothing to do. On a stock Force the app asks once to restart MPC, then the buttons work.
+- **Not installed:** nothing to do. On a stock Force the app sets itself up once and MPC restarts one time.
 - **Already installed (1.5 or newer):** you can keep it. Both run side by side; the app sends its button presses
   through it, so MPC doesn't need a restart.
 - **Removing it** no longer breaks this app. Up to 1.0.0 the app could rely on files from its folder on the Force.
@@ -90,7 +89,7 @@ To stop: close the panel, then close the add-in window.
 
 ### What the start file does on the Force
 
-Nothing is installed and nothing on the Force is changed:
+With the start file, and on a Force with MockbaMod, nothing is installed:
 
 - it copies the add-in (`addin-crossfader/mpc_remote_addin.so`), its settings and the Force
   button profile (`buttons_force.conf`) to **`/tmp/fvc`** on the Force. `/tmp` is emptied
@@ -99,9 +98,12 @@ Nothing is installed and nothing on the Force is changed:
   add-in already installed on the Force (which usually sits on 6720);
 - the panel copies its small light reader (`usbmon_reader`) to `/tmp/fvc` too.
 
-**On a stock Force** nothing beside MPC can take button presses, so the program (not the start file)
-asks once to restart MPC and loads the add-in inside it. **Save your project first.** This lasts until the
-Force restarts; nothing is installed.
+**On a stock Force** nothing beside MPC can take button presses, so the program (not the start file) installs the
+add-in in `/data/mpc-addins/force-virtual-controller`, with the same installer the Open MPC catalog's add-ins use. It
+asks first, and MPC restarts once: **save your project first**. From then on it starts with the Force. To take it off
+again: **Settings > Remove the controller from the Force**. After a Force firmware update the app may ask to set it up
+again. On systems that don't keep add-ins when switched off, MPC has to restart once each time the Force is switched
+on; the app says so if that is the case.
 
 The app only talks to your Force (over SSH) and to your own PC (127.0.0.1). It sends
 nothing anywhere else.
@@ -140,8 +142,8 @@ Click **Expander** again to go back. The app remembers the last layout.
   Remote Screen, so on the Force turn on **Remote Screen** and its **Share Audio**. The Sound window says
   `audio: playing`, or what is missing.
 - **Record** (toolbar): saves an MP4 of the whole window (panel, screen, lights) with the Force's sound to
-  `Videos\Force Virtual Controller` on this PC. Click **Stop** to finish. Needs **ffmpeg** on the PC
-  (for example `winget install ffmpeg`).
+  `Videos\Force Virtual Controller` on this PC. Click **Stop** to finish. ffmpeg comes with the
+  download: keep the `ffmpeg` folder next to the program.
 
 ## What comes back from the Force
 
@@ -181,6 +183,8 @@ Click **Expander** again to go back. The app remembers the last layout.
 | `force/` | the panel art for both layouts |
 | `force_icon.ico`, `force_icon.png` | the Force icon |
 | `addin-crossfader/` | the add-in for the Force and the patch made to it |
+| `addin-inside/` | the add-in that is installed on a stock Force, with its installer |
+| `ffmpeg/` | in the download: makes the MP4 for Record |
 | `config.json` | your settings (address, layout); made on first start, never shared |
 
 ## How the controls reach the Force
@@ -191,6 +195,15 @@ are delivered to every listener of the panel's *Private* port, exactly as the pa
 NAVIGATE and the arrows need that.
 
 ## Changes
+
+### 1.0.3
+- A stock Force is set up once: the add-in is installed on the Force and starts with it, so MPC is not restarted every
+  time. Settings has a button that removes it.
+- Fixed: the app asked to restart MPC again when it was reopened. It checked before MPC had opened its buttons.
+- Knob displays show from the start, not only after a knob is touched.
+- Record works without installing anything: ffmpeg comes with the download.
+- The add-in inside MPC is mpc-addin-remote 1.5.0 with one change (whole knob turns, `addin-inside/turn.patch`).
+  Force with MockbaMod and Force 2: the add-in beside MPC is unchanged.
 
 ### 1.0.2
 - Knob displays on a Force without another add-in installed: the usbmon reader now lives in /tmp/fvc beside the add-in

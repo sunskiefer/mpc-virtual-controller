@@ -45,3 +45,12 @@ need their own buttons.conf generated from the MPC SDK control map.
 
 force_font5x7.py: the classic 5x7 letter table from Adafruit GFX (glcdfont.c, BSD licence), used only to read
 the Q-Link names the Force draws so the Expander view can show them in a smooth font.
+
+Added in 1.0.3:
+- addin-inside/mpc_remote_addin.so: mpc-addin-remote 1.5.0 by jacob-sabella (MIT) with the change in
+  addin-inside/turn.patch: https://github.com/jacob-sabella/mpc-addin-remote
+- addin-inside/install.sh, uninstall.sh, addin-lib.sh: the add-in installer of open-mpc/mpc-vst-plugins
+  (MIT, Copyright (c) 2026 sd88me): https://github.com/open-mpc/mpc-vst-plugins
+- ffmpeg/ffmpeg.exe: FFmpeg, the "release essentials" build by Gyan Doshi, a separate program under the GNU GPL
+  version 3 (ffmpeg/LICENSE). Source and build details are in ffmpeg/README.txt: https://ffmpeg.org,
+  https://www.gyan.dev/ffmpeg/builds/

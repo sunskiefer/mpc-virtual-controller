@@ -1,5 +1,5 @@
 @echo off
-rem Force Virtual Controller 1.0.2 - starts the controller from this folder (needs Python).
+rem Force Virtual Controller 1.0.3 - starts the controller from this folder (needs Python).
 rem Each package is installed on its own and only from ready-made wheels, so one that has no wheel for
 rem this Python (lz4 on Python 3.15) is skipped instead of stopping the others. Without lz4 the screen
 rem picture is just slower.

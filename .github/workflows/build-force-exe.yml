@@ -2,14 +2,29 @@ name: Build Force Virtual Controller.exe
 on:
   workflow_dispatch:
   push:
-    branches: [force-test]       # test builds: the exe lands on force-test-exe, not on force-exe
+    branches: [force-test]       # test builds: the zip lands on force-test-exe
 permissions:
   contents: write
 jobs:
+  addin:                          # the add-in for inside MPC: mpc-addin-remote 1.5.0 plus addin-inside/turn.patch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app }
+      - uses: actions/checkout@v4
+        with: { repository: jacob-sabella/mpc-addin-remote, ref: remote-addin-v1.5.0, path: addin }
+      - uses: docker/setup-qemu-action@v3
+        with: { platforms: arm }
+      - run: cd addin && git apply ../app/addin-inside/turn.patch && ./build.sh && file build/mpc_remote_addin.so
+      - uses: actions/upload-artifact@v4
+        with: { name: addin-so, path: addin/build/mpc_remote_addin.so, if-no-files-found: error }
   build:
+    needs: addin
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: addin-so, path: addin-inside }
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -21,20 +36,26 @@ jobs:
         if: always()
         shell: cmd
         run: if exist build_force_exe_log.txt type build_force_exe_log.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Force-Virtual-Controller
-          path: |
-            release/dist/Force Virtual Controller.exe
-            release/dist/LICENSE
-            release/dist/THIRD_PARTY.txt
-            README-FORCE.md
-          if-no-files-found: error
-      - name: Put the exe on the force-exe branch (for download with git)
+      - name: ffmpeg (for Record), checked against its published checksum
         shell: bash
         run: |
-          mkdir out && cp "release/dist/Force Virtual Controller.exe" release/dist/LICENSE release/dist/THIRD_PARTY.txt README-FORCE.md out/
+          U=https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+          curl -fsSL --retry 4 -o ff.zip "$U"; curl -fsSL --retry 4 -o ff.sha "$U.sha256"
+          [ "$(sha256sum ff.zip | cut -d' ' -f1)" = "$(tr -d '\r\n ' < ff.sha)" ]
+          mkdir ff && unzip -q ff.zip -d ff
+          D="$(ls -d ff/*/)"; "$D/bin/ffmpeg.exe" -hide_banner -version | head -1
+          "$D/bin/ffmpeg.exe" -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine -t 1 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac t.mp4 && ls -l t.mp4
+          mkdir ffmpeg && cp "$D/bin/ffmpeg.exe" "$D/LICENSE" "$D/README.txt" ffmpeg/
+      - name: Package, and put the zip on the exe branch (for download with git)
+        shell: bash
+        run: |
+          V="$(sed -n 's/^FORCE_VERSION = "\([^"]*\)".*/\1/p' force_panel.py)"; N="Force Virtual Controller $V"
+          mkdir -p "pkg/$N" out
+          cp "release/dist/Force Virtual Controller.exe" release/dist/LICENSE release/dist/THIRD_PARTY.txt README-FORCE.md "pkg/$N/"
+          cp -r ffmpeg "pkg/$N/"
+          (cd pkg && 7z a -tzip -mx=9 "../out/Force-Virtual-Controller-$V-win64.zip" "$N" > /dev/null)
+          ls -l out
           cd out && git init -q -b force-exe && git add -A
-          git -c user.name="sunskiefer" -c user.email="146964659+sunskiefer@users.noreply.github.com" commit -q -m "Force Virtual Controller.exe built from ${GITHUB_SHA}"
+          git -c user.name="sunskiefer" -c user.email="146964659+sunskiefer@users.noreply.github.com" commit -q -m "Force Virtual Controller $V built from ${GITHUB_SHA}"
           B=force-exe; [ "${GITHUB_REF_NAME}" = "force-test" ] && B=force-test-exe
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:$B

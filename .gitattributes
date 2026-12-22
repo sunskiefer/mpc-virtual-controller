@@ -11,3 +11,5 @@
 *.png binary
 *.ico binary
 usbmon_reader binary
+
+addin-inside/* -text

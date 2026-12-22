@@ -24,6 +24,10 @@ def _no_window():
 
 
 def find_ffmpeg():
+    here = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+    for c in (os.path.join(here, "ffmpeg", "ffmpeg.exe"), os.path.join(here, "ffmpeg.exe")):    # comes with the download
+        if os.path.exists(c):
+            return c
     p = shutil.which("ffmpeg")
     if p:
         return p
@@ -73,8 +77,8 @@ class Recorder:
 
     def _start(self):
         if not self.ffmpeg:
-            raise RuntimeError("ffmpeg was not found: install it (for example `winget install ffmpeg` or "
-                               "`scoop install ffmpeg`) and make sure it is on the PATH")
+            raise RuntimeError("ffmpeg was not found: keep the ffmpeg folder from the download next to the program "
+                               "(or install it: winget install ffmpeg)")
         first = self.grab_frame()
         if first is None:
             raise RuntimeError("could not capture the window")

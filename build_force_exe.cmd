@@ -29,6 +29,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --clean ^
   --add-data "%~dp0force_icon.png;." ^
   --add-data "%~dp0usbmon_reader;." ^
   --add-data "%~dp0addin-crossfader\mpc_remote_addin.so;addin-crossfader" ^
+  --add-data "%~dp0addin-inside;addin-inside" ^
   --distpath "%~dp0release\dist" ^
   --workpath "%~dp0release\build-force" ^
   --specpath "%~dp0release" ^

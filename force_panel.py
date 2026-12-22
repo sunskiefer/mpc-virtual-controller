@@ -8,6 +8,7 @@ What the Force sends to its panel is read with usbmon on the Force's own USB bus
   button LEDs (CC = button note), pad and track-button colours (SysEx 65, RGB IDs 0-79), and the
   8 knob displays (SysEx 0A/0B/0C, 128 x 32 each).
 """
+import json
 import os
 import subprocess
 import threading
@@ -20,7 +21,7 @@ import force_audio
 import recorder
 import force_layout as FL
 
-FORCE_VERSION = "1.0.2"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "1.0.3"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
@@ -568,6 +569,31 @@ class ForceApp(App):
             self.post(lambda: self.set_status("Picture: the add-in's stream (Akai Remote Screen not in use)"))
             super()._screen_loop()
 
+    def open_settings(self):
+        super().open_settings()
+        remove = getattr(m, "FVC_UNINSTALL", None)
+        w = self._popups.get("settings")
+        if remove is None or w is None or getattr(w, "_fvc_remove", False):
+            return
+        w._fvc_remove = True
+        w.geometry("500x540")
+
+        def go():
+            if not messagebox.askyesno("Remove from the Force", "Take the controller off this Force?\n\nMPC restarts, "
+                                       "so save your project first. This window then closes.", parent=w):
+                return
+            self.set_status("Removing the controller from the Force...")
+
+            def work():
+                try:
+                    remove(self.conn.host, self.conn.user)
+                    self.post(self.on_close)
+                except Exception as e:
+                    self.post(lambda e=e: self.set_status("Remove failed: %s" % e, error=True))
+            threading.Thread(target=work, daemon=True).start()
+        tk.Button(w, text="Remove the controller from the Force", command=go, font=("Segoe UI", 11)).pack(
+            anchor="w", padx=14, pady=(0, 12))
+
     # ------------------------------------------------------------- 1.0.0: sound and Record
     def open_sound(self):
         w = tk.Toplevel(self.root)
@@ -607,7 +633,7 @@ class ForceApp(App):
         state.pack(anchor="w", padx=16, pady=(12, 4))
         tk.Label(w, text="The sound comes through Akai's Remote Screen: on the Force turn on Remote Screen "
                          "and its Share Audio. Record (toolbar) saves the window with this sound as an MP4 "
-                         "in Videos\\Force Virtual Controller (needs ffmpeg).",
+                         "in Videos\\Force Virtual Controller.",
                  bg=m.BG, fg=m.DIM, font=("Segoe UI", 10), justify=tk.LEFT, wraplength=440).pack(
                      anchor="w", padx=16, pady=(4, 14))
 
@@ -1170,6 +1196,33 @@ class ForceApp(App):
         except Exception:
             pass
 
+    def _addin_snapshot(self):
+        """Lights, colours and knob displays as MPC last drew them, kept by our add-in inside MPC (/leds, /oleds) since
+        MPC started. The USB listener only sees what changes after it starts, so without this a knob display stayed
+        dark until its knob was touched. An add-in without these routes: nothing happens."""
+        events = []
+        try:
+            d = json.loads(self.conn.get("/leds", timeout=5.0))
+            for k, v in d.get("cc", {}).items():
+                ch, cc = k.split(":")
+                if ch == "1":
+                    events.append(("cc", int(cc), int(v)))
+            rgb = [(int(k), *v) for k, v in d.get("rgb", {}).items()]
+            if rgb:
+                events.append(("rgb", rgb))
+        except Exception:
+            pass
+        try:
+            for i, h in enumerate(json.loads(self.conn.get("/oleds", timeout=5.0)).get("pages", [])):
+                data = bytes.fromhex(h)
+                if len(data) == 512 and any(data):
+                    events.append(("oled", i, dict(enumerate(data))))
+        except Exception:
+            pass
+        if events:
+            self.post(lambda: self._handle_usbmon_events(events))
+        return bool(events)
+
     def _apply_state_dump(self, text):
         events = []
         for line in text.splitlines():
@@ -1286,6 +1339,7 @@ class ForceApp(App):
     def _led_monitor_loop(self):
         """Mirror the Force's button LEDs, pad/track colours and knob displays (usbmon on the panel's bus)."""
         target = "%s@%s" % (self.conn.user, self.conn.host)
+        self._addin_snapshot()
         self._usb = self._find_panel_usb()
         if self._usb is None:
             if self._helper_panel_loop():       # Force 2 on the R1: the helper passes on what MPC sends its panel
@@ -1298,6 +1352,7 @@ class ForceApp(App):
                                               "not mirrored", error=True))
             return
         self._sync_remote_state()
+        self._addin_snapshot()          # again, last: the newest state, and what was drawn while the listener started
         bus, dev = self._usb
         binary = True
         while not self._closing:
