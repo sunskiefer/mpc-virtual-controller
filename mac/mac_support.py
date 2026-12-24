@@ -13,6 +13,17 @@ MOVIES = os.path.join(os.path.expanduser("~"), "Movies", APP)
 _TK, _BUTTON, _OPTIONS = tk.Tk, tk.Button, tk.OptionMenu
 
 
+_base = None               # see install()
+_open = []                 # the app's windows, newest last
+
+
+def _quit():
+    """Cmd-Q, Quit in the menu or the Dock, and logging out."""
+    if _open:
+        w = _open[-1]
+        (w.quit_handler or w.destroy)()
+
+
 class MacTk(_TK):
     """A window whose letters have the size they have on Windows (a Mac counts 72 points to the inch, Windows 96),
     that leaves room for the menu bar, and where Cmd-Q closes the app the proper way."""
@@ -24,15 +35,17 @@ class MacTk(_TK):
             self.tk.call("tk", "scaling", 96.0 / 72.0)
             for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
                 self.tk.call("font", "configure", name, "-size", -13)
-            self.createcommand("::tk::mac::Quit", self._quit)
         except tk.TclError:
             pass
+        _open.append(self)
 
-    def _quit(self):
-        if self.quit_handler is not None:
-            self.quit_handler()
-        else:
-            self.destroy()
+    def destroy(self):
+        if self in _open:
+            _open.remove(self)
+        super().destroy()
+
+    def mainloop(self, n=0):
+        super().mainloop(1 if _base is not None else 0)      # done when only the hidden base window is left
 
     def winfo_screenheight(self):
         return super().winfo_screenheight() - 70
@@ -190,7 +203,14 @@ def reveal(path):
 
 
 def install():
+    """Tk hands the Mac's Quit only to the first window a program ever made, and this app opens several one after
+    the other. So the first one is a hidden window that stays, and passes Quit on to the one that is open."""
+    global _base
     if sys.platform != "darwin":
         return False
+    _base = _TK()
+    _base.withdraw()
+    _base.createcommand("::tk::mac::Quit", _quit)
+    tk._default_root = None                                  # pictures and dialogs belong to the real windows
     tk.Tk, tk.Button, tk.OptionMenu = MacTk, MacButton, MacOptionMenu
     return True

@@ -40,6 +40,7 @@ jobs:
           APP="dist/Force Virtual Controller.app"
           echo "Oldest macOS each part runs on:"
           find "$APP/Contents" -type f \( -name '*.so' -o -name '*.dylib' -o -perm +111 \) -exec sh -c 'vtool -show-build "$1" 2>/dev/null | awk "/minos|^ *version/{print \$2}"' _ {} \; | sort -V | uniq -c
+          find "$APP/Contents" -type f \( -name '*.so' -o -name '*.dylib' -o -perm +111 \) -exec sh -c 'vtool -show-build "$1" 2>/dev/null | grep -qE "minos (1[2-9]|2)" && echo "needs newer than 11: $1"' _ {} \; || true
       - name: Test the finished app
         run: bash mac/test_app.sh "$PWD/dist/Force Virtual Controller.app" "$PWD/test-out"
       - name: Zip

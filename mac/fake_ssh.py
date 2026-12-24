@@ -4,6 +4,7 @@ import hashlib
 import http.server
 import json
 import os
+import socketserver
 import sys
 
 args = sys.argv[1:]
@@ -30,7 +31,12 @@ if "-N" in args:
 
         def log_message(self, *a):
             pass
-    http.server.ThreadingHTTPServer(("127.0.0.1", port), Force).serve_forever()
+
+    class Server(http.server.ThreadingHTTPServer):
+        def server_bind(self):                            # without looking its own name up, which can take long
+            socketserver.TCPServer.server_bind(self)
+            self.server_name, self.server_port = "localhost", port
+    Server(("127.0.0.1", port), Force).serve_forever()
 cmd = args[-1]
 if "fvc-ok" in cmd:
     print("fvc-ok\n5.15 armv7l\nNAME=\"MPC OS\"\nVERSION=\"test\"")

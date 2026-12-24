@@ -33,4 +33,8 @@ mv "$LOGS" "$OUT/logs-running"; cat "$OUT"/logs-running/log*.txt > "$OUT/log-run
 grep -q "Connected: ours-inside" "$OUT/log-running.txt"; say $? "Start to open panel"
 grep -q "Panel open" "$OUT/log-running.txt"; say $? "The panel opened"
 [ ! -e "$OUT/logs-running/running" ]; say $? "Closed properly"
+for p in "$OUT"/*.png; do                                  # the pictures, small, in the build log
+  sips -Z 1300 -s format jpeg -s formatOptions 55 "$p" --out "$p.jpg" > /dev/null
+  echo "PICTURE $(basename "$p")"; base64 < "$p.jpg" | fold -w 4000 | sed 's/^/PIC /'; echo "PICTURE END"
+done
 exit $BAD
