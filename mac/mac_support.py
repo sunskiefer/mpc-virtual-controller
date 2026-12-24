@@ -13,29 +13,41 @@ MOVIES = os.path.join(os.path.expanduser("~"), "Movies", APP)
 _TK, _BUTTON, _OPTIONS = tk.Tk, tk.Button, tk.OptionMenu
 
 
+_windows = []             # every main window made, newest last; kept, because Quit still goes to a closed one
+
+
+def _quit():
+    """Cmd-Q, Quit in the menu or the Dock, and logging out. Tk hands these to the first window the program ever made,
+    also when that one is long closed, so the window that is open now is looked up here."""
+    for w in reversed(_windows):
+        if not w.closed:
+            (w.quit_handler or w.destroy)()
+            return
+
+
 class MacTk(_TK):
     """A window whose letters have the size they have on Windows (a Mac counts 72 points to the inch, Windows 96),
     that leaves room for the menu bar, and where Cmd-Q closes the app the proper way."""
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.quit_handler = None
+        self.quit_handler, self.closed = None, False
         try:
             self.tk.call("tk", "scaling", 96.0 / 72.0)
             for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
                 self.tk.call("font", "configure", name, "-size", -13)
         except tk.TclError:
             pass
-        # Quit (Cmd-Q, the menu, the Dock, logging out) goes to the newest window, and only waits in line there: a
-        # window where nothing happens has to look now and then.
-        self.createcommand("::tk::mac::Quit", self._quit)
-        self._tick()
+        _windows.append(self)
+        self.createcommand("::tk::mac::Quit", _quit)
+        self._tick()                                         # a window where nothing happens would not notice Quit
 
     def _tick(self):
         self.after(300, self._tick)
 
-    def _quit(self):
-        (self.quit_handler or self.destroy)()
+    def destroy(self):
+        self.closed = True
+        super().destroy()
 
     def winfo_screenheight(self):
         return super().winfo_screenheight() - 70
