@@ -1,0 +1,24 @@
+name: Release Force Virtual Controller for Mac
+on:
+  push:
+    branches: [force-mac]
+    paths: ["mac/RELEASE"]           # holds the build run and the two machines whose tested zips are published
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          read -r RUN SILICON INTEL < mac/RELEASE
+          V="$(sed -n 's/^FORCE_VERSION = "\([^"]*\)".*/\1/p' force_panel.py)"; test -n "$V"
+          SHA="$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json headSha -q .headSha)"
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "zip-$SILICON" -n "zip-$INTEL" -D pkg
+          mkdir out && mv pkg/*/*.zip out/ && cd out
+          test -f "Force-Virtual-Controller-$V-mac-AppleSilicon.zip" && test -f "Force-Virtual-Controller-$V-mac-Intel.zip"
+          sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release create "force-v$V" -R "$GITHUB_REPOSITORY" --target "$SHA" --prerelease \
+            --title "Force Virtual Controller $V for Mac (test version)" --notes-file ../.github/force-mac-release-notes.md *.zip SHA256SUMS.txt
