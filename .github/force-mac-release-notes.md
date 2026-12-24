@@ -1,4 +1,4 @@
-**Force Virtual Controller 1.0.5 for Mac**: the Akai Force's whole top panel on your Mac, with its live screen, its sound, and Record. **This is a test version.** It was checked on Apple Silicon and Intel Macs without a Force; it needs testing by people with a Mac and a Force. On Windows, use [1.0.4](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.4).
+**Force Virtual Controller 1.0.5 for Mac**: the Akai Force's whole top panel on your Mac, with its live screen, its sound, and Record. **This is a test version.** The finished app was checked on an Apple Silicon and an Intel Mac (macOS 26), without a Force; it needs testing by people with a Mac and a Force. On Windows, use [1.0.4](https://github.com/sunskiefer/mpc-virtual-controller/releases/tag/force-v1.0.4).
 
 ### Download
 - **AppleSilicon**: M1 and later
@@ -13,6 +13,7 @@ Not sure? Apple menu > About This Mac: "Chip Apple M..." is AppleSilicon.
 4. Type your Force's address. On a stock Force the app then sets itself up once and MPC restarts: **save your project first**.
 
 ### Needs
+- macOS 12 or later (only macOS 26 has been checked).
 - An Akai Force (or Force 2) on the same network, with SSH access as `root` using a key on this Mac.
 - For the quick picture and Sound: **Remote Screen** on the Force, with **Share Audio** on.
 
