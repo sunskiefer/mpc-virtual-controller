@@ -68,6 +68,18 @@ def tone(source, stop):
         time.sleep(max(0, t0 + n / 44100 - time.monotonic()))
 
 
+def quit_after(seconds):
+    """Quit the way Cmd-Q does, while the app runs as usual."""
+    import AppKit
+
+    def run():
+        time.sleep(seconds)
+        mac_report.log("Self-test: quit")
+        AppKit.NSApplication.sharedApplication().performSelectorOnMainThread_withObject_waitUntilDone_(
+            "terminate:", None, False)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     results, root = [], None

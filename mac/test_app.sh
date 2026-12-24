@@ -7,10 +7,9 @@ APP="$1"; OUT="$2"; BIN="$APP/Contents/MacOS/Force Virtual Controller"; HERE="$(
 CONF="$HOME/Library/Application Support/Force Virtual Controller"; LOGS="$HOME/Library/Logs/Force Virtual Controller"
 mkdir -p "$OUT" "$CONF"; BAD=0
 say() { if [ "$1" = 0 ]; then echo "ok    $2"; else echo "FAIL  $2"; BAD=1; fi; }
-quit_app() {
-  osascript -e 'tell application id "com.lcronx.force-virtual-controller" to quit' & local o=$!
-  for _ in $(seq 20); do pgrep -f "$BIN" > /dev/null || break; sleep 1; done
-  kill $o 2> /dev/null; ! pgrep -f "$BIN" > /dev/null
+gone() {                                                   # the app quits itself (--self-test-quit); true once it is gone
+  for _ in $(seq 40); do pgrep -f "$BIN" > /dev/null || return 0; sleep 1; done
+  sample "$(pgrep -f "$BIN" | head -1)" 2 2> /dev/null | head -90; pkill -f "$BIN"; return 1
 }
 
 codesign --verify --deep --strict "$APP"; say $? "The app's seal is whole"
@@ -18,17 +17,17 @@ codesign --verify --deep --strict "$APP"; say $? "The app's seal is whole"
 [ -d "$LOGS" ] && mv "$LOGS" "$OUT/logs-self-test"
 
 echo '{"host": "no-such-force.invalid"}' > "$CONF/config.json"
-open "$APP"; sleep 25; screencapture -x "$OUT/failed-start.png"
-quit_app; say $? "Quit closes the window of a failed start"; pkill -f "$BIN"
-mv "$LOGS" "$OUT/logs-failed-start"; R="$OUT/logs-failed-start/Force Virtual Controller report.txt"
+open "$APP" --args --self-test-quit 30; sleep 22; screencapture -x "$OUT/failed-start.png"
+gone; say $? "Cmd-Q closes the window of a failed start"
+mv "$LOGS" "$OUT/logs-failed-start"; cat "$OUT"/logs-failed-start/log*.txt; R="$OUT/logs-failed-start/Force Virtual Controller report.txt"
 grep -q "address isn't known" "$R"; say $? "A wrong address is explained in the report"
 grep -q "no-such-force" "$R"; [ $? = 1 ]; say $? "The address is not in the report"
 
 mkdir -p "$OUT/bin"; cp "$HERE/fake_ssh.py" "$OUT/bin/ssh"; chmod +x "$OUT/bin/ssh"
 echo '{"host": "127.0.0.1"}' > "$CONF/config.json"
-FAKE_PROFILE="$HERE/../buttons_force.conf" FAKE_ADDIN="$HERE/../addin-inside/mpc_remote_addin.so" PATH="$OUT/bin:$PATH" "$BIN" &
-sleep 45; screencapture -x "$OUT/panel-running.png"
-quit_app; say $? "Quit closes the running panel"; pkill -f "$BIN"
+FAKE_PROFILE="$HERE/../buttons_force.conf" FAKE_ADDIN="$HERE/../addin-inside/mpc_remote_addin.so" PATH="$OUT/bin:$PATH" "$BIN" --self-test-quit 50 &
+sleep 40; screencapture -x "$OUT/panel-running.png"
+gone; say $? "Cmd-Q closes the running panel"
 mv "$LOGS" "$OUT/logs-running"; cat "$OUT"/logs-running/log*.txt > "$OUT/log-running.txt"; cat "$OUT/log-running.txt"
 grep -q "Connected: ours-inside" "$OUT/log-running.txt"; say $? "Start to open panel"
 grep -q "Panel open" "$OUT/log-running.txt"; say $? "The panel opened"

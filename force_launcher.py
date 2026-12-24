@@ -305,6 +305,9 @@ def main():
     if "--self-test" in sys.argv:                    # used when the app is built, to check it on a real Mac
         import mac_selftest
         return mac_selftest.main(sys.argv[sys.argv.index("--self-test") + 1])
+    if "--self-test-quit" in sys.argv:
+        import mac_selftest
+        mac_selftest.quit_after(float(sys.argv[sys.argv.index("--self-test-quit") + 1]))
     m.CONNECT_FAILED = mac_failed
     m.REPORT_ERROR = lambda text: mac_report.error("Panel", text)
     try:

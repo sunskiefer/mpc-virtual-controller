@@ -113,7 +113,10 @@ class MacOptionMenu(MacButton):
 
     def __init__(self, parent, variable, value, *values, **kw):
         command = kw.pop("command", None)
-        super().__init__(parent, textvariable=variable, anchor="w", command=self._post)
+        super().__init__(parent, anchor="w", command=self._post)
+        show = lambda *a: self.configure(text="\u25be  " + variable.get())
+        variable.trace_add("write", show)
+        show()
         self.menu = tk.Menu(self, tearoff=0)
 
         def pick(v):

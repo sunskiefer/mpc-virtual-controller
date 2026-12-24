@@ -440,6 +440,9 @@ def show(parent=None, failed=None):
     for text, cmd in items:
         tk.Button(row, text=text, command=cmd, font=(font, 12), bg="#333333", fg="#ededed").pack(side=tk.LEFT, padx=4)
     w.protocol("WM_DELETE_WINDOW", lambda: finish("close"))
+    w.update_idletasks()
+    w.geometry("+%d+%d" % (max(0, (w.winfo_screenwidth() - w.winfo_reqwidth()) // 2),
+                           max(40, (w.winfo_screenheight() - w.winfo_reqheight()) // 3)))
     if parent is None:
         root.mainloop()
     return answer["do"]
