@@ -97,7 +97,10 @@ def _load_winmm():
 
 
 def list_waveout_devices():
-    """Names of the Windows waveOut output devices, in device-index order."""
+    """Names of the Windows waveOut output devices, in device-index order (on the Mac: its outputs)."""
+    if sys.platform == "darwin":
+        import mac_audio
+        return mac_audio.list_outputs()
     w = _load_winmm()
     if w is None:
         return []
@@ -421,7 +424,11 @@ class DesktopAudioPlayer:
 
     def _run(self, q, stop, device=""):
         device = device or ""
-        stream = _WinWaveStream(device)
+        if sys.platform == "darwin":
+            import mac_audio
+            stream = mac_audio.MacStream(device)
+        else:
+            stream = _WinWaveStream(device)
         self._last_error = None
         try:
             while not stop.is_set():

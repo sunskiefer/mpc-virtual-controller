@@ -21,7 +21,7 @@ import force_audio
 import recorder
 import force_layout as FL
 
-FORCE_VERSION = "1.0.4"   # the Force panel; every changed build gets a new number
+FORCE_VERSION = "1.0.5"   # the Force panel; every changed build gets a new number
 from force_font5x7 import read_line
 import mpc_virtual_controller as m
 from mpc_virtual_controller import App, HAVE_PIL, _LANCZOS, SSH_OPTS, _no_window
@@ -185,7 +185,7 @@ def _smooth_text(text):
     global _TEXT_FONT
     if _TEXT_FONT is None:
         _TEXT_FONT = False
-        for f in ("seguisb.ttf", "segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf",
+        for f in ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "seguisb.ttf", "segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf",
                   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
             try:
                 _TEXT_FONT = ImageFont.truetype(f, 64)
@@ -242,6 +242,12 @@ class ForceApp(App):
                 pass
         self.root.after(600, self._check_profile)
         self.root.after(2500, self._show_route)
+        if m.MAC:
+            import mac_report
+            import mac_support
+            self._wheel_gate = mac_support.WheelGate()
+            self.root.bind("<Command-f>", lambda e: self.toggle_fullscreen())
+            self.root.after(500, lambda: mac_report.watch_panel(self))
 
     def _window_size(self, sw, sh):
         if getattr(self, "layout_mode", "square") == "wide":
@@ -254,7 +260,8 @@ class ForceApp(App):
 
     def _toolbar_items(self):
         # no "Q-Link modes": the Force has no Q-Link mode buttons (its KNOBS button is on the panel)
-        return (("Diagnostics", self.open_diagnostics),
+        return ((("Report", self.open_report),) if m.MAC else ()) + (
+                ("Diagnostics", self.open_diagnostics),
                 ("Settings", self.open_settings),
                 ("Record", self.toggle_record),
                 ("Sound", self.open_sound),
@@ -262,6 +269,11 @@ class ForceApp(App):
                 ("Big screen", self.open_big_screen),
                 ("Expander", self.toggle_expander),
                 ("Full screen", self.toggle_fullscreen))
+
+    def open_report(self):
+        """Mac: what went wrong in this run, with a report that can be sent."""
+        import mac_report
+        mac_report.show(self.root)
 
     # ------------------------------------------------------------- model
     def _build_model(self):
@@ -496,6 +508,8 @@ class ForceApp(App):
         super().set_status(text, error)
         if error:
             self._banner(text, "#b3261e")
+            if m.REPORT_ERROR is not None:
+                m.REPORT_ERROR(text)
 
     def _banner(self, text, colour="#2d2d30", ms=9000):
         """A bar across the top of the panel (the status line at the bottom is easy to overlook)."""
@@ -503,7 +517,7 @@ class ForceApp(App):
             self.canvas.delete("banner")
             w = max(200, self.canvas.winfo_width())
             self.canvas.create_rectangle(0, 0, w, 30, fill=colour, outline="", tags=("banner",))
-            self.canvas.create_text(10, 15, anchor="w", text=text, fill="#ffffff", font=("Segoe UI", 10, "bold"),
+            self.canvas.create_text(10, 15, anchor="w", text=text, fill="#ffffff", font=(m.UI_FONT, 10, "bold"),
                                     width=w - 20, tags=("banner",))
             job = getattr(self, "_banner_job", None)
             if job is not None:
@@ -595,7 +609,7 @@ class ForceApp(App):
                 except Exception as e:
                     self.post(lambda e=e: self.set_status("Remove failed: %s" % e, error=True))
             threading.Thread(target=work, daemon=True).start()
-        tk.Button(w, text="Remove the controller from the Force", command=go, font=("Segoe UI", 11)).pack(
+        tk.Button(w, text="Remove the controller from the Force", command=go, font=(m.UI_FONT, 11)).pack(
             anchor="w", padx=14, pady=(0, 12))
 
     # ------------------------------------------------------------- 1.0.0: sound and Record
@@ -604,9 +618,9 @@ class ForceApp(App):
         w.title("Sound - Force")
         w.configure(bg=m.BG)
         w.resizable(False, False)
-        f = ("Segoe UI", 11)
-        tk.Label(w, text="The Force's sound on this PC", bg=m.BG, fg="#ffffff",
-                 font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=16, pady=(14, 6))
+        f = (m.UI_FONT, 11)
+        tk.Label(w, text="The Force's sound on this %s" % ("Mac" if m.MAC else "PC"), bg=m.BG, fg="#ffffff",
+                 font=(m.UI_FONT, 13, "bold")).pack(anchor="w", padx=16, pady=(14, 6))
         on = tk.BooleanVar(value=self.sound_player.status()["enabled"])
 
         def toggle():
@@ -618,12 +632,13 @@ class ForceApp(App):
                        selectcolor="#333333", activebackground=m.BG, activeforeground="#ffffff",
                        font=f).pack(anchor="w", padx=16)
         tk.Label(w, text="Output:", bg=m.BG, fg="#e8e8e8", font=f).pack(anchor="w", padx=16, pady=(10, 2))
-        names = ["Windows default"] + [n for n in force_audio.list_waveout_devices() if n]
-        cur = self.sound_player.status()["device"] or "Windows default"
-        dev = tk.StringVar(value=cur if cur in names else "Windows default")
+        default = "Mac default" if m.MAC else "Windows default"
+        names = [default] + [n for n in force_audio.list_waveout_devices() if n]
+        cur = self.sound_player.status()["device"] or default
+        dev = tk.StringVar(value=cur if cur in names else default)
 
         def pick(*_):
-            d = "" if dev.get() == "Windows default" else dev.get()
+            d = "" if dev.get() == default else dev.get()
             self.sound_player.set_device(d)
             cfg = m.load_config()
             cfg["force_sound_device"] = d
@@ -637,8 +652,9 @@ class ForceApp(App):
         state.pack(anchor="w", padx=16, pady=(12, 4))
         tk.Label(w, text="The sound comes through Akai's Remote Screen: on the Force turn on Remote Screen "
                          "and its Share Audio. Record (toolbar) saves the window with this sound as an MP4 "
-                         "in Videos\\Force Virtual Controller.",
-                 bg=m.BG, fg=m.DIM, font=("Segoe UI", 10), justify=tk.LEFT, wraplength=440).pack(
+                         "in %s." % ("Movies/Force Virtual Controller" if m.MAC else
+                                                             "Videos\\Force Virtual Controller"),
+                 bg=m.BG, fg=m.DIM, font=(m.UI_FONT, 10), justify=tk.LEFT, wraplength=440).pack(
                      anchor="w", padx=16, pady=(4, 14))
 
         def tick():
@@ -665,17 +681,29 @@ class ForceApp(App):
 
     def _grab_window(self):
         if not self._top_hwnd:
+            if m.MAC:
+                import mac_support
+                self._top_hwnd = mac_support.WindowGrabber(self.root)
+                return self._top_hwnd()
             import ctypes
             h = self.root.winfo_id()
             self._top_hwnd = ctypes.windll.user32.GetParent(h) or h
+        if m.MAC:
+            return self._top_hwnd()
         return force_audio.capture_window_client(self._top_hwnd)
+
+    def _grab_follow(self):
+        """Mac: while recording, keep up with the window going in and out of full screen."""
+        if self.recorder is not None and self._top_hwnd:
+            self._top_hwnd.update()
+            self.root.after(500, self._grab_follow)
 
     def toggle_record(self):
         if self.recorder is None:
-            if os.name != "nt":
+            if os.name != "nt" and not m.MAC:
                 self.set_status("Recording captures the window and needs Windows", error=True)
                 return
-            out = os.path.join(os.path.expanduser("~"), "Videos", "Force Virtual Controller")
+            out = os.path.join(os.path.expanduser("~"), "Movies" if m.MAC else "Videos", "Force Virtual Controller")
             try:
                 os.makedirs(out, exist_ok=True)
                 rec = recorder.Recorder(self._grab_window, self.screen_audio, name="Force", out_dir=out)
@@ -684,6 +712,8 @@ class ForceApp(App):
                 self.set_status("Record failed: %s" % e, error=True)
                 return
             self.recorder = rec
+            if m.MAC:
+                self._grab_follow()
             if self._record_btn is not None:
                 self._record_btn.configure(text="Stop", bg="#b3261e")
             self.set_status("Recording to %s" % rec.path)
@@ -720,19 +750,23 @@ class ForceApp(App):
         w.configure(bg=m.BG)
         w.transient(self.root)
         tk.Label(w, text=why + "\nIt is the password you use in the MPC Remote Screen Viewer.", bg=m.BG, fg=m.FG,
-                 justify=tk.LEFT, font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(14, 6))
+                 justify=tk.LEFT, font=(m.UI_FONT, 10)).pack(anchor="w", padx=14, pady=(14, 6))
         var = tk.StringVar()
-        ent = tk.Entry(w, textvariable=var, show="*", width=30, font=("Segoe UI", 10))
+        ent = tk.Entry(w, textvariable=var, show="*", width=30, font=(m.UI_FONT, 10))
         ent.pack(anchor="w", padx=14)
         keep = tk.IntVar(value=0)
-        tk.Checkbutton(w, text="Remember it on this PC (saved as plain text in config.json)", variable=keep,
+        tk.Checkbutton(w, text="Remember it on this %s" % ("Mac (saved as plain text)" if m.MAC else
+                                                             "PC (saved as plain text in config.json)"), variable=keep,
                        bg=m.BG, fg=m.FG, selectcolor="#333333", activebackground=m.BG, activeforeground=m.FG,
-                       font=("Segoe UI", 9)).pack(anchor="w", padx=12, pady=(6, 0))
+                       font=(m.UI_FONT, 9)).pack(anchor="w", padx=12, pady=(6, 0))
         tk.Label(w, text="Cancel uses the add-in's slower picture instead.", bg=m.BG, fg=m.DIM,
-                 font=("Segoe UI", 8)).pack(anchor="w", padx=14, pady=(4, 0))
+                 font=(m.UI_FONT, 8)).pack(anchor="w", padx=14, pady=(4, 0))
 
         def done(ok):
             self._rs_password = var.get() if ok else ""
+            if m.MAC:
+                import mac_report
+                mac_report.add_secret(self._rs_password, "<password>")
             if ok and keep.get() and self._rs_password:
                 c = m.load_config()
                 c["force_screen_password"] = self._rs_password
@@ -953,7 +987,11 @@ class ForceApp(App):
         self._wheel_release = {}
 
     def _canvas_wheel(self, event, steps=None):
-        if steps is None:
+        if steps is None and m.MAC:
+            steps = self._wheel_gate(event)
+            if not steps:
+                return
+        elif steps is None:
             steps = int(event.delta / 120) or (1 if event.delta > 0 else -1)
         bxby = self._canvas_base_xy(event)
         hit = self._hit_test(*bxby) if bxby else None

@@ -24,6 +24,9 @@ def _no_window():
 
 
 def find_ffmpeg():
+    if sys.platform == "darwin":
+        import mac_support
+        return mac_support.ffmpeg_path()
     here = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
     for c in (os.path.join(here, "ffmpeg", "ffmpeg.exe"), os.path.join(here, "ffmpeg.exe")):    # comes with the download
         if os.path.exists(c):

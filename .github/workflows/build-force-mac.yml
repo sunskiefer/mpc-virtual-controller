@@ -1,0 +1,88 @@
+name: Build Force Virtual Controller for Mac
+on:
+  push:
+    branches: [force-mac]          # a commit named "Release ..." also publishes what it built, if every test passed
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, chip: AppleSilicon }
+          - { os: macos-15-intel, chip: Intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install pyinstaller pillow zstandard lz4 imageio-ffmpeg==0.6.0 pyobjc-framework-Cocoa pyobjc-framework-Quartz
+      - name: The add-in that was tested in 1.0.4, out of its release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download force-v1.0.4 -R "$GITHUB_REPOSITORY" -p '*win64.zip' -p SHA256SUMS.txt -D rel
+          (cd rel && shasum -a 256 -c SHA256SUMS.txt && unzip -q *.zip)
+          python - <<'PY'
+          import glob, hashlib
+          from PyInstaller.archive.readers import CArchiveReader
+          a = CArchiveReader(glob.glob("rel/*/*.exe")[0])
+          n = next(n for n in a.toc if n.replace("\\", "/") == "addin-inside/mpc_remote_addin.so")
+          data = a.extract(n)
+          assert data[:4] == b"\x7fELF"
+          open("addin-inside/mpc_remote_addin.so", "wb").write(data)
+          print(n, len(data), hashlib.md5(data).hexdigest())
+          PY
+      - run: python -m unittest discover -s tests
+      - name: Build
+        run: |
+          pyinstaller --noconfirm --clean mac/force_mac.spec
+          APP="dist/Force Virtual Controller.app"
+          echo "Oldest macOS each part runs on:"
+          find "$APP/Contents" -type f \( -name '*.so' -o -name '*.dylib' -o -perm +111 \) -exec sh -c 'vtool -show-build "$1" 2>/dev/null | awk "/minos|^ *version/{print \$2}"' _ {} \; | sort -V | uniq -c
+      - name: Test the finished app
+        run: bash mac/test_app.sh "$PWD/dist/Force Virtual Controller.app" "$PWD/test-out"
+      - name: Zip
+        if: always()
+        run: |
+          V="$(sed -n 's/^FORCE_VERSION = "\([^"]*\)".*/\1/p' force_panel.py)"; N="Force Virtual Controller $V"
+          mkdir -p "pkg/$N" out; ditto "dist/Force Virtual Controller.app" "pkg/$N/Force Virtual Controller.app"
+          cp "mac/READ ME FIRST - Mac.txt" LICENSE "pkg/$N/"; cat THIRD_PARTY.txt mac/THIRD_PARTY-MAC.txt > "pkg/$N/THIRD_PARTY.txt"
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/COPYING.GPLv3 > "pkg/$N/FFMPEG-LICENSE.txt"
+          { echo; echo "This build:"; build/ffmpeg/ffmpeg -version; } >> "pkg/$N/FFMPEG-LICENSE.txt"
+          Z="Force-Virtual-Controller-$V-mac-${{ matrix.chip }}.zip"
+          (cd pkg && ditto -c -k --norsrc --keepParent "$N" "../out/$Z")
+          mkdir again && ditto -x -k "out/$Z" again && codesign --verify --deep --strict "again/$N/Force Virtual Controller.app" && ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "test-${{ matrix.chip }}", path: test-out }
+      - uses: actions/upload-artifact@v4
+        with: { name: "zip-${{ matrix.chip }}", path: out }
+  newest:                            # the finished app on the newest macOS too
+    needs: build
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: zip-AppleSilicon }
+      - run: |
+          ditto -x -k *.zip app
+          cp app/*/*.app/Contents/Resources/addin-inside/mpc_remote_addin.so addin-inside/
+          mv app/*/*.app . && bash mac/test_app.sh "$PWD/Force Virtual Controller.app" "$PWD/test-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-macOS26, path: test-out }
+  release:
+    needs: [build, newest]
+    if: startsWith(github.event.head_commit.message, 'Release ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "zip-*", merge-multiple: true, path: pkg }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="$(sed -n 's/^FORCE_VERSION = "\([^"]*\)".*/\1/p' force_panel.py)"; test -n "$V"
+          cd pkg && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release create "force-v$V" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Force Virtual Controller $V for Mac (test version)" --notes-file ../.github/force-mac-release-notes.md *.zip SHA256SUMS.txt

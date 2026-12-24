@@ -27,10 +27,12 @@ os.environ["MPC_REMOTE_PORT"] = "6721"          # before the app reads it at imp
 import tkinter as tk
 from tkinter import messagebox
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac"))      # run from source on a Mac
 import mpc_virtual_controller as m
 m.USBMON_REMOTE_PATH = "/tmp/fvc/usbmon_reader"   # beside our add-in, not in another add-in's folder
 
 TITLE = "Force Virtual Controller"
+AGAIN = 75                                           # Mac: start over (Try again / Change address)
 REMOTE_DIR = "/tmp/fvc"
 STOP_OLD = ("for p in $(pidof ld-linux-armhf.so.3); do grep -aq standalone /proc/$p/cmdline && kill $p; done; "
             "sleep 1")
@@ -270,7 +272,55 @@ def stop_addin(target, proc, inside=False):
             pass
 
 
+def mac_failed(host, err):
+    """Mac: the window that says what went wrong, with the report. Returns AGAIN to start over, else 1."""
+    import mac_report
+    if not isinstance(err, str):
+        mac_report.error("Start", "%s" % err if isinstance(err, RuntimeError) else "%s: %s" % (type(err).__name__, err))
+    do = mac_report.show(failed=err)
+    if do == "address":
+        root = tk.Tk()
+        root.withdraw()
+        new = m.ask_host(root, host)
+        root.destroy()
+        if not new:
+            return 1
+        cfg = m.load_config()
+        cfg["host"] = new
+        m.save_config(cfg)
+        mac_report.know(cfg)
+        mac_report.log("New address entered")
+        return AGAIN
+    return AGAIN if do == "retry" else 1
+
+
 def main():
+    if not m.MAC:
+        return start()
+    import mac_report
+    import mac_support
+    from force_panel import FORCE_VERSION
+    mac_report.start(FORCE_VERSION, m.load_config())
+    mac_support.install()
+    if "--self-test" in sys.argv:                    # used when the app is built, to check it on a real Mac
+        import mac_selftest
+        return mac_selftest.main(sys.argv[sys.argv.index("--self-test") + 1])
+    m.CONNECT_FAILED = mac_failed
+    m.REPORT_ERROR = lambda text: mac_report.error("Panel", text)
+    try:
+        while True:
+            rc = start()
+            if rc != AGAIN:
+                return rc
+    except Exception as e:
+        mac_report.exception("The app", *sys.exc_info())
+        mac_report.show(failed="%s: %s" % (type(e).__name__, e))
+        return 1
+    finally:
+        mac_report.end()
+
+
+def start():
     cfg = m.load_config()
     user = os.environ.get("MPC_SSH_USER", "root")
     root = tk.Tk()
@@ -287,12 +337,15 @@ def main():
     if host != cfg.get("host"):
         cfg["host"] = host
         m.save_config(cfg)
+    if m.MAC:
+        import mac_report
+        mac_report.know(cfg)
     target = "%s@%s" % (user, host)
 
     # small "starting" window while the add-in is copied and started
     root.deiconify()
     root.resizable(False, False)
-    msg = tk.Label(root, text="Connecting to the Force...", font=("Segoe UI", 13), padx=40, pady=30)
+    msg = tk.Label(root, text="Connecting to the Force...", font=(m.UI_FONT, 13), padx=40, pady=30)
     msg.pack()
     result = {}
 
@@ -307,8 +360,14 @@ def main():
         return ans.get("yes", False)
 
     def work():
-        say = lambda t: root.after(0, msg.config, {"text": t})
+        def say(t):
+            if m.MAC:
+                mac_report.log(t)
+            root.after(0, msg.config, {"text": t})
         try:
+            if m.MAC:
+                say("Looking for the Force...")
+                mac_report.check_force(host, user)
             say("Connecting to the Force...")
             # 1. our add-in is inside MPC already: use it, no questions about restarting
             here = installed_state(target)
@@ -370,7 +429,12 @@ def main():
 
     threading.Thread(target=work, daemon=True).start()
     root.mainloop()
-    root.destroy()
+    try:
+        root.destroy()
+    except tk.TclError:        # closed by hand while it was connecting
+        pass
+    if m.MAC and "error" in result:
+        return mac_failed(host, result["error"])
     if "error" in result:
         r2 = tk.Tk()
         r2.withdraw()
@@ -382,6 +446,10 @@ def main():
     proc = result.get("proc")
     mode = result.get("mode", "beside")
     m.REMOTE_PORT = INSIDE_PORT if mode == "jacob-inside" else 6721
+    if m.MAC:
+        if "mode" not in result:                     # the window was closed while it was connecting
+            return 1
+        mac_report.log("Connected: %s" % mode)
     if result.get("warn"):
         r3 = tk.Tk()
         r3.withdraw()

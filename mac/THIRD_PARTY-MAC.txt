@@ -1,0 +1,9 @@
+
+
+Mac version (1.0.5):
+- ffmpeg inside the app: FFmpeg with x264, a separate program under the GNU GPL version 3 (FFMPEG-LICENSE.txt), the
+  build that comes with imageio-ffmpeg (BSD-2-Clause): https://github.com/imageio/imageio-ffmpeg
+  Source: https://ffmpeg.org/download.html and https://www.videolan.org/developers/x264.html
+  Its exact version and build settings are at the end of FFMPEG-LICENSE.txt.
+- PyObjC (MIT): https://github.com/ronaldoussoren/pyobjc
+- The add-in files that go to the Force are the ones from Force Virtual Controller 1.0.4, unchanged.

@@ -1,0 +1,53 @@
+FORCE VIRTUAL CONTROLLER FOR MAC
+by L'Cronx
+
+Your Akai Force's whole top panel on your Mac, with its live screen, its sound, and Record.
+This is a test version: it has not been tried with a real Force on a Mac yet.
+
+
+1. FIRST START
+
+- Pick the right zip: AppleSilicon for M1 and later, Intel for older Macs.
+- Move "Force Virtual Controller" to your Applications folder and open it.
+- macOS stops it the first time, because it is not from the App Store. Click Done, then open
+  System Settings > Privacy & Security, scroll down, and click Open Anyway.
+- If macOS asks whether the app may find devices on your local network, click Allow.
+  Without that it can't reach the Force.
+- Type your Force's address. It is remembered.
+- On a stock Force the app asks to set itself up. Save your project first: MPC restarts once.
+
+
+2. WHAT YOU NEED
+
+- An Akai Force (or Force 2) on the same network.
+- SSH access to it as root with a key, set up on this Mac (in the .ssh folder of your home folder).
+- For the quick picture and the sound: on the Force, Preferences > Remote Screen on, and Share Audio on.
+
+
+3. USING IT
+
+- Click and drag the controls. Right-click, two-finger click or Ctrl-click holds a button.
+- Two fingers up / down (or the mouse wheel) turns the data dial or the Q-Link under the pointer.
+- Full screen: the Full screen button or Cmd-F. Esc leaves it.
+- Sound: pick the output. Record: saves an MP4 in Movies/Force Virtual Controller.
+
+
+4. IF SOMETHING DOESN'T WORK
+
+The app writes a log at every start and checks what went wrong.
+- If it can't start, a window says why and what to do.
+- If the panel is open, click Report at the top right.
+- Then click Copy report and paste it into your message, or click Show report file and send that file.
+  Your Force's address, your name and your password are not in it.
+- If the app closed by itself, open it again and click Report. The report then has that run in it too.
+- The files are in Library/Logs/Force Virtual Controller in your home folder.
+
+
+5. REMOVE IT
+
+- From the Force: Settings > Remove the controller from the Force.
+- From the Mac: put the app in the Bin.
+
+
+Licence: MIT (LICENSE). Credits and other people's parts: THIRD_PARTY.txt.
+Unofficial; not affiliated with or endorsed by Akai Professional / inMusic.

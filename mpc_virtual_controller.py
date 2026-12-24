@@ -106,7 +106,18 @@ except Exception:
     HAVE_PIL = False
     _LANCZOS = None
 
-if getattr(sys, "frozen", False):
+MAC = sys.platform == "darwin"
+UI_FONT = "Helvetica Neue" if MAC else "Segoe UI"
+MONO_FONT = "Menlo" if MAC else "Consolas"
+SAVED_WHERE = "Saved on this Mac." if MAC else "Saved in config.json next to the application."
+CONNECT_FAILED = None      # the Mac version's own window for a connection that fails (force_launcher.py)
+REPORT_ERROR = None        # the Mac version's log: called with every error the status line shows
+
+if MAC and getattr(sys, "frozen", False):       # a Mac app can't keep files beside itself
+    HERE = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Force Virtual Controller")
+    os.makedirs(HERE, exist_ok=True)
+    _BUNDLE = sys._MEIPASS
+elif getattr(sys, "frozen", False):
     HERE = os.path.dirname(os.path.abspath(sys.executable))       # folder of the .exe
     _BUNDLE = getattr(sys, "_MEIPASS", HERE)                      # read-only resources inside the exe
 else:
@@ -139,7 +150,7 @@ MODELS = ("auto", "one", "force")
 SSH_OPTS = [
     "-o", "BatchMode=yes",
     "-o", "StrictHostKeyChecking=no",
-    "-o", "UserKnownHostsFile=NUL",
+    "-o", "UserKnownHostsFile=%s" % ("/dev/null" if MAC else "NUL"),
     "-o", "ConnectTimeout=8",
     "-o", "ExitOnForwardFailure=yes",
     "-o", "ServerAliveInterval=15",
@@ -245,14 +256,14 @@ def ask_host(root, current=""):
         dlg.attributes("-topmost", True)
     except Exception:
         pass
-    tk.Label(dlg, text="MPC address (IP or hostname):", bg=BG, fg=FG,
-             font=("Segoe UI", 10)).grid(row=0, column=0, columnspan=2, padx=16, pady=(16, 6), sticky="w")
+    tk.Label(dlg, text="Force address (IP or hostname):" if MAC else "MPC address (IP or hostname):", bg=BG, fg=FG,
+             font=(UI_FONT, 10)).grid(row=0, column=0, columnspan=2, padx=16, pady=(16, 6), sticky="w")
     var = tk.StringVar(value=current)
-    ent = tk.Entry(dlg, textvariable=var, width=28, font=("Segoe UI", 10))
+    ent = tk.Entry(dlg, textvariable=var, width=28, font=(UI_FONT, 10))
     ent.grid(row=1, column=0, columnspan=2, padx=16, pady=4, sticky="we")
-    tk.Label(dlg, text="The PC must be able to reach the MPC over SSH (see README).\n"
-                       "Saved in config.json next to the application.",
-             bg=BG, fg=DIM, font=("Segoe UI", 8), justify="left").grid(
+    tk.Label(dlg, text=("This Mac must be able to reach the Force over SSH (see READ ME).\n" if MAC else
+                             "The PC must be able to reach the MPC over SSH (see README).\n") + SAVED_WHERE,
+             bg=BG, fg=DIM, font=(UI_FONT, 8), justify="left").grid(
         row=2, column=0, columnspan=2, padx=16, pady=(0, 10), sticky="w")
     result = {"host": None}
 
@@ -267,8 +278,8 @@ def ask_host(root, current=""):
 
     bf = tk.Frame(dlg, bg=BG)
     bf.grid(row=3, column=0, columnspan=2, padx=16, pady=(0, 14), sticky="e")
-    tk.Button(bf, text="Connect", command=ok, font=("Segoe UI", 9)).pack(side=tk.LEFT, padx=4)
-    tk.Button(bf, text="Cancel", command=cancel, font=("Segoe UI", 9)).pack(side=tk.LEFT)
+    tk.Button(bf, text="Connect", command=ok, font=(UI_FONT, 9)).pack(side=tk.LEFT, padx=4)
+    tk.Button(bf, text="Cancel", command=cancel, font=(UI_FONT, 9)).pack(side=tk.LEFT)
     ent.bind("<Return>", ok)
     dlg.bind("<Escape>", cancel)
     try:
@@ -454,7 +465,8 @@ class MPCConnection:
             raise RuntimeError("%s is missing beside the script" % os.path.basename(path))
         remote = "/data/mpc-addins/remote/buttons.conf"
         base = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
-                "-o", "UserKnownHostsFile=NUL", "-o", "ConnectTimeout=8", "-o", "LogLevel=ERROR"]
+                "-o", "UserKnownHostsFile=%s" % ("/dev/null" if MAC else "NUL"), "-o", "ConnectTimeout=8",
+                "-o", "LogLevel=ERROR"]
         r = subprocess.run(["scp", *base, path, "%s@%s:%s.new" % (self.user, self.host, remote)],
                            capture_output=True, text=True, timeout=25, creationflags=_no_window())
         if r.returncode:
@@ -533,6 +545,8 @@ def _panel_font(size, bold=True):
         candidates += ["C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/seguisb.ttf", "C:/Windows/Fonts/arialbd.ttf"]
     else:
         candidates += ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"]
+    if MAC:
+        candidates = ["/System/Library/Fonts/Supplemental/Arial%s.ttf" % (" Bold" if bold else "")]
     font = None
     for path in candidates:
         if os.path.exists(path):
@@ -1065,15 +1079,15 @@ class App:
         bar.pack(fill=tk.X, side=tk.TOP)
         bar.pack_propagate(False)
         tk.Label(bar, text="%s  v%s" % (APP_NAME.upper(), APP_VERSION), bg=TOOLBAR_BG, fg=ACCENT,
-                 font=("Segoe UI", 11, "bold")).pack(side=tk.LEFT, padx=10)
-        self.link_label = tk.Label(bar, text="●", bg=TOOLBAR_BG, fg=GREEN, font=("Segoe UI", 12))
+                 font=(UI_FONT, 11, "bold")).pack(side=tk.LEFT, padx=10)
+        self.link_label = tk.Label(bar, text="●", bg=TOOLBAR_BG, fg=GREEN, font=(UI_FONT, 12))
         self.link_label.pack(side=tk.RIGHT, padx=(4, 10))
         for text, cmd in self._toolbar_items():
             tk.Button(bar, text=text, bg="#272727", fg="#e8e8e8", activebackground="#444444",
-                      activeforeground="#ffffff", relief=tk.FLAT, font=("Segoe UI", 9),
+                      activeforeground="#ffffff", relief=tk.FLAT, font=(UI_FONT, 9),
                       command=cmd).pack(side=tk.RIGHT, padx=3, pady=5)
-        tk.Label(bar, text="click / drag controls · right-click holds · F11 fullscreen",
-                 bg=TOOLBAR_BG, fg=DIM, font=("Segoe UI", 8)).pack(side=tk.RIGHT, padx=10)
+        tk.Label(bar, text="click / drag controls · right-click holds" + ("" if MAC else " · F11 fullscreen"),
+                 bg=TOOLBAR_BG, fg=DIM, font=(UI_FONT, 8)).pack(side=tk.RIGHT, padx=10)
 
     def _toolbar_items(self):
         return (("Diagnostics", self.open_diagnostics),
@@ -1092,7 +1106,11 @@ class App:
         self.root.after(300, lambda: _windows_touch_direct(self))   # 0.1.21
         self.canvas.bind("<B1-Motion>", self._canvas_drag)
         self.canvas.bind("<ButtonRelease-1>", self._canvas_release)
-        self.canvas.bind("<Button-3>", self._canvas_right)
+        if MAC:
+            import mac_support
+            mac_support.right_click(self.canvas, self._canvas_right)
+        else:
+            self.canvas.bind("<Button-3>", self._canvas_right)
         self.canvas.bind("<Motion>", self._canvas_hover)
 
     def _build_statusbar(self):
@@ -1100,7 +1118,7 @@ class App:
         bar.pack(fill=tk.X, side=tk.BOTTOM)
         self.status_var = tk.StringVar(value="Connected to %s · addin %s" % (self.conn.host, self.info.get("version", "?")))
         self.status_label = tk.Label(bar, textvariable=self.status_var, bg="#0a0a0a", fg=DIM,
-                                     font=("Segoe UI", 8), anchor="w", padx=8)
+                                     font=(UI_FONT, 8), anchor="w", padx=8)
         self.status_label.pack(fill=tk.X)
 
     # ------------------------------------------------------- panel renderer
@@ -2186,7 +2204,7 @@ class App:
         except Exception:
             pass
         if self._fullscreen:
-            self.set_status("Fullscreen — press F11 or Esc to exit")
+            self.set_status("Fullscreen — press %sEsc to exit" % ("" if MAC else "F11 or "))
 
     def _escape(self, event=None):
         if self._fullscreen:
@@ -2466,7 +2484,7 @@ class App:
         text = label or self.meta.get("buttons", {}).get(name, _pretty(name))
         b = tk.Button(parent, text=text, wraplength=150, justify=tk.CENTER, bg="#333333", fg="#ededed",
                       activebackground="#4b4b4b", activeforeground="#ffffff", relief=tk.FLAT,
-                      font=("Segoe UI", 9), command=lambda n=name: self.tap_button(n))
+                      font=(UI_FONT, 9), command=lambda n=name: self.tap_button(n))
         if name not in self.available:
             b.configure(state=tk.DISABLED, bg="#252525", fg="#666666")
         return b
@@ -2476,7 +2494,7 @@ class App:
         if not new:
             return
         tk.Label(w, text="All buttons in buttons.conf. Right-click a button to hold/latch.", bg=BG, fg=DIM,
-                 font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=8)
+                 font=(UI_FONT, 9)).pack(anchor="w", padx=10, pady=8)
         sf = ScrollFrame(w)
         sf.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
         grid = tk.Frame(sf.inner, bg=BG)
@@ -2487,7 +2505,12 @@ class App:
         for i, name in enumerate(self.buttons):
             b = self._plain_button(grid, name)
             b.grid(row=i // cols, column=i % cols, sticky="nsew", padx=4, pady=3)
-            b.bind("<Button-3>", lambda e, n=name, ww=b: self.toggle_latch(n, ww))
+            hold = lambda e, n=name, ww=b: self.toggle_latch(n, ww)
+            if MAC:
+                import mac_support
+                mac_support.right_click(b, hold)
+            else:
+                b.bind("<Button-3>", hold)
             if name in self.latched:
                 b.configure(bg=ACCENT)
 
@@ -2496,21 +2519,21 @@ class App:
         if not new:
             return
         tk.Label(w, text="Q-Link mode / bank buttons", bg=BG, fg=ACCENT,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=12, pady=(10, 4))
+                 font=(UI_FONT, 10, "bold")).pack(anchor="w", padx=12, pady=(10, 4))
         tk.Label(w, text="For the Baglama+ screen mapping the MPC project should be in Screen mode.\n"
                          "The 4 LEDs above the panel's Q-LINK button show the current Q-Link bank.",
-                 bg=BG, fg=DIM, justify=tk.LEFT, font=("Segoe UI", 9)).pack(anchor="w", padx=12, pady=(0, 8))
+                 bg=BG, fg=DIM, justify=tk.LEFT, font=(UI_FONT, 9)).pack(anchor="w", padx=12, pady=(0, 8))
         for group, names in (
             ("Modes", ["QLINK-MODE-SCREEN", "QLINK-MODE-PROGRAM", "QLINK-MODE-PROJECT",
                        "QLINK-MODE-PAD-SCENE", "QLINK-MODE-PAD-PARAM"]),
             ("Bank", ["QLINK-BANK"]),
         ):
-            lf = tk.LabelFrame(w, text=group, bg=BG, fg=FG, font=("Segoe UI", 9, "bold"))
+            lf = tk.LabelFrame(w, text=group, bg=BG, fg=FG, font=(UI_FONT, 9, "bold"))
             lf.pack(fill=tk.X, padx=12, pady=4)
             for name in names:
                 text = self.meta.get("buttons", {}).get(name, _pretty(name))
                 b = tk.Button(lf, text=text, bg="#333333", fg="#ededed", activebackground="#4b4b4b",
-                              activeforeground="#ffffff", relief=tk.FLAT, font=("Segoe UI", 9),
+                              activeforeground="#ffffff", relief=tk.FLAT, font=(UI_FONT, 9),
                               command=lambda n=name: self.tap_button(n))
                 b.pack(side=tk.LEFT, padx=4, pady=6)
 
@@ -2519,7 +2542,7 @@ class App:
         if not new:
             return
         self.big_label = tk.Label(w, bg="#000000", fg="#888888", text="Waiting for MPC screen...",
-                                  font=("Segoe UI", 12), bd=0, highlightthickness=0)
+                                  font=(UI_FONT, 12), bd=0, highlightthickness=0)
         self.big_label.pack(fill=tk.BOTH, expand=True)
         self.big_label.bind("<ButtonPress-1>", self._big_down)
         self.big_label.bind("<B1-Motion>", self._big_move)
@@ -2586,14 +2609,14 @@ class App:
             child.destroy()
         cfg = load_config()
         tk.Label(w, text="MPC address (IP or hostname):", bg=BG, fg=FG,
-                 font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(14, 4))
+                 font=(UI_FONT, 10)).pack(anchor="w", padx=14, pady=(14, 4))
         host_var = tk.StringVar(value=cfg.get("host", self.conn.host))
-        ent = tk.Entry(w, textvariable=host_var, width=32, font=("Segoe UI", 10))
+        ent = tk.Entry(w, textvariable=host_var, width=32, font=(UI_FONT, 10))
         ent.pack(anchor="w", padx=14)
         tk.Label(w, text="Applied on the next start (current connection stays open).",
-                 bg=BG, fg=DIM, font=("Segoe UI", 8)).pack(anchor="w", padx=14, pady=(2, 10))
+                 bg=BG, fg=DIM, font=(UI_FONT, 8)).pack(anchor="w", padx=14, pady=(2, 10))
 
-        tk.Label(w, text="Hardware model:", bg=BG, fg=FG, font=("Segoe UI", 10)).pack(
+        tk.Label(w, text="Hardware model:", bg=BG, fg=FG, font=(UI_FONT, 10)).pack(
             anchor="w", padx=14, pady=(2, 4))
         model_var = tk.StringVar(value=cfg.get("model", "auto") if cfg.get("model") in MODELS else "auto")
         mrow = tk.Frame(w, bg=BG)
@@ -2601,13 +2624,13 @@ class App:
         for key, text in (("auto", "Detect"), ("one", "MPC One / One+"), ("force", "Force")):
             tk.Radiobutton(mrow, text=text, variable=model_var, value=key, bg=BG, fg=FG,
                            selectcolor="#333333", activebackground=BG, activeforeground=FG,
-                           font=("Segoe UI", 9)).pack(side=tk.LEFT, padx=(0, 14))
+                           font=(UI_FONT, 9)).pack(side=tk.LEFT, padx=(0, 14))
         tk.Label(w, text="Detect picks Force when the addin reports the Force's buttons. Applied on the next start.",
-                 bg=BG, fg=DIM, font=("Segoe UI", 8)).pack(anchor="w", padx=14, pady=(2, 10))
+                 bg=BG, fg=DIM, font=(UI_FONT, 8)).pack(anchor="w", padx=14, pady=(2, 10))
 
         skin_parent = tk.Frame(w, bg=BG)
         skin_parent.pack(anchor="w", fill=tk.X)
-        tk.Label(skin_parent, text="Panel skin:", bg=BG, fg=FG, font=("Segoe UI", 10)).pack(
+        tk.Label(skin_parent, text="Panel skin:", bg=BG, fg=FG, font=(UI_FONT, 10)).pack(
             anchor="w", padx=14, pady=(6, 4))
         skin_var = tk.StringVar(value=self.skin_key)
         grid = tk.Frame(skin_parent, bg=BG)
@@ -2628,9 +2651,9 @@ class App:
             tk.Radiobutton(cell, text=SKINS[key]["name"], variable=skin_var, value=key,
                            command=pick, bg=BG, fg=FG, selectcolor="#333333",
                            activebackground=BG, activeforeground=FG,
-                           font=("Segoe UI", 9)).pack(side=tk.LEFT)
-        tk.Label(skin_parent, text="Skins apply immediately and are saved to config.json.",
-                 bg=BG, fg=DIM, font=("Segoe UI", 8)).pack(anchor="w", padx=14, pady=(4, 0))
+                           font=(UI_FONT, 9)).pack(side=tk.LEFT)
+        tk.Label(skin_parent, text="Skins apply immediately and are saved."  if MAC else "Skins apply immediately and are saved to config.json.",
+                 bg=BG, fg=DIM, font=(UI_FONT, 8)).pack(anchor="w", padx=14, pady=(4, 0))
 
         def save():
             new_host = host_var.get().strip()
@@ -2648,9 +2671,9 @@ class App:
 
         bf = tk.Frame(w, bg=BG)
         bf.pack(anchor="e", padx=14, pady=(14, 10))
-        tk.Button(bf, text="Save", command=save, font=("Segoe UI", 9)).pack(side=tk.LEFT, padx=4)
+        tk.Button(bf, text="Save", command=save, font=(UI_FONT, 9)).pack(side=tk.LEFT, padx=4)
         tk.Button(bf, text="Close", command=lambda: self._close_popup("settings", w),
-                  font=("Segoe UI", 9)).pack(side=tk.LEFT)
+                  font=(UI_FONT, 9)).pack(side=tk.LEFT)
 
     def open_diagnostics(self):
         w, new = self._toplevel("diag", "MPC diagnostics", "880x640")
@@ -2659,11 +2682,11 @@ class App:
         parent = tk.Frame(w, bg=BG)
         parent.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
         tk.Label(parent, text="Q-LINK / CONTROL DIAGNOSTICS", bg=BG, fg=ACCENT,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
+                 font=(UI_FONT, 10, "bold")).pack(anchor="w")
         tk.Label(parent, text="Capture records the MPC's raw control-surface stream (notes + controllers). To test Q-Links:\n"
                               "1) click Start capture  2) keep hands off ~4 s  3) turn each Q-Link knob slowly, e.g. 10 clicks\n"
                               "clockwise then 10 back  4) touch each Q-Link knob lightly  5) wait for the capture to finish.",
-                 bg=BG, fg=DIM, justify=tk.LEFT, font=("Segoe UI", 9)).pack(anchor="w", pady=(4, 8))
+                 bg=BG, fg=DIM, justify=tk.LEFT, font=(UI_FONT, 9)).pack(anchor="w", pady=(4, 8))
         row = tk.Frame(parent, bg=BG)
         row.pack(fill=tk.X)
         tk.Label(row, text="Duration (s):", bg=BG, fg=FG).pack(side=tk.LEFT)
@@ -2679,7 +2702,7 @@ class App:
         tk.Button(row, text="Upload buttons profile", bg="#333333", fg="#ededed", activebackground="#4b4b4b",
                   activeforeground="#ffffff", relief=tk.FLAT, command=self.upload_profile).pack(side=tk.LEFT, padx=4)
         self._diag_text = tk.Text(parent, bg="#111111", fg="#d8d8d8", insertbackground=FG,
-                                  relief=tk.FLAT, wrap=tk.WORD, font=("Consolas", 9), height=12)
+                                  relief=tk.FLAT, wrap=tk.WORD, font=(MONO_FONT, 9), height=12)
         vs = tk.Scrollbar(parent, orient=tk.VERTICAL, command=self._diag_text.yview)
         self._diag_text.configure(yscrollcommand=vs.set)
         self._diag_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, pady=(10, 0))
@@ -2849,6 +2872,10 @@ def main(argv=None):
         buttons = conn.list_buttons()
         knobs = conn.list_knobs()
     except Exception as e:
+        if CONNECT_FAILED is not None:
+            conn.close()
+            root.destroy()
+            return CONNECT_FAILED(host, e)
         try:
             messagebox.showerror(APP_NAME,
                                  "Could not connect to %s:\n\n%s\n\n"
@@ -2874,6 +2901,8 @@ def main(argv=None):
         app_class = App
     root.deiconify()
     app = app_class(root, conn, info, buttons, knobs, meta)
+    if MAC:
+        root.quit_handler = app.on_close
     try:
         root.mainloop()
     finally:
